@@ -36,6 +36,11 @@ Ordered by what the user is likely to hit most.
 
 Smaller and housekeeping:
 
+- Simulator: adaptive geometry learning (on in the user's settings) keeps
+  learning through a run, so later cases drift (edge_check "Paris",
+  "cat" pass alone, fail late in a full run). Reset the touch model
+  between cases, or run with learning off.
+
 - Wire n-gram probability through the `Dictionary` base class (a second
   opinion for the segmenter; the context model already scores pairs).
 - `CLAUDE.md` is over 190 lines; the shared rule says under 100. Propose
@@ -48,6 +53,9 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-11-14. Short swipes at either end of a burst can be words of their
+  own ("my friend", "to go"): 13 of 14 on the new short-swipe list.
 
 - 2026-11-14. Fixed: the alternative chip could become the next swiped
   word ("but I was" gave "but I but"). Typing test waits for a final

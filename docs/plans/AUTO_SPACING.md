@@ -567,6 +567,21 @@ same text sits before the cursor and nothing is being composed
 (`InputLogic.AlternativeOffer`, chip added in
 `GeneralIME.onGetSuggestedWordsInternal`).
 
+## Short swipes as words of their own, 2026-11-14
+
+Two swipes in one burst always read as one word: "my" + "friend" gave
+"Mysteries", "to" + "go" gave "Tiffi". The segmenter now also tries a
+swipe at either end of the stroke list as a word of its own, when it
+reads as a short word (3 letters or fewer) with a confident score, and
+another swipe is left for the middle. Longer pieces stay with the word,
+so "every" + "thing" is never split here.
+
+`lists/short-swipe-phrases.txt`, fast tempo: 5 of 14 before, 13 of 14
+after. All 9 short-swipe pairs split; 4 of 5 two-part words stay whole.
+Miss: "to" + "day" read as "to say" (the second swipe alone read "say");
+the alternative chip offers "today". Unchanged: split test 37/37 both,
+text_check 219/226, rejoin list 13/17.
+
 ## Open questions for the user (answered above)
 
 1. Should a word made only of taps get an auto space? Kinetica keeps

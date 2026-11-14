@@ -225,4 +225,36 @@ class TapSwipeSegmenterTest {
         val fake = Fake(mapOf("0-2" to ("set" to -0.4f), "0-1" to ("set" to 2.3f), "1-2" to ("you" to 13.4f)), emptyMap())
         assertNull(TapSwipeSegmenter.rejoin(listOf(swipe(), swipe()), 1, "set", emptyList(), fake))
     }
+
+    @Test fun aShortSwipeFirstIsAWordOfItsOwn() {
+        // "my" + "friend" swiped in one burst: the two swipes together read as a weak "mysteries".
+        TapSwipeSegmenter.MIN_SPLIT_SWIPE_SCORE = 4f
+        TapSwipeSegmenter.TIE = 2f
+        val fake = Fake(mapOf("0-2" to ("mysteries" to 3f), "0-1" to ("my" to 15f), "1-2" to ("friend" to 21f)),
+            emptyMap())
+        assertEquals(listOf("my", "friend"), words(listOf(swipe(), swipe()), fake))
+    }
+
+    @Test fun aShortSwipeLastIsAWordOfItsOwn() {
+        TapSwipeSegmenter.MIN_SPLIT_SWIPE_SCORE = 4f
+        TapSwipeSegmenter.TIE = 2f
+        val fake = Fake(mapOf("0-2" to ("etti" to 1f), "0-1" to ("want" to 18f), "1-2" to ("to" to 14f)), emptyMap())
+        assertEquals(listOf("want", "to"), words(listOf(swipe(), swipe()), fake))
+    }
+
+    @Test fun aLongSwipePieceNeverSplits() {
+        // "every" + "thing": "every" has five letters, so it is never tried as a word of its own.
+        TapSwipeSegmenter.MIN_SPLIT_SWIPE_SCORE = 4f
+        val fake = Fake(mapOf("0-2" to ("everything" to 10f), "0-1" to ("every" to 20f), "1-2" to ("thing" to 20f)),
+            emptyMap())
+        assertEquals(listOf("everything"), words(listOf(swipe(), swipe()), fake))
+    }
+
+    @Test fun aStrongWholeWordBeatsTwoShortSwipes() {
+        // "to" + "day": "today" is the better reading.
+        TapSwipeSegmenter.MIN_SPLIT_SWIPE_SCORE = 4f
+        TapSwipeSegmenter.TIE = 2f
+        val fake = Fake(mapOf("0-2" to ("today" to 24f), "0-1" to ("to" to 12f), "1-2" to ("day" to 13f)), emptyMap())
+        assertEquals(listOf("today"), words(listOf(swipe(), swipe()), fake))
+    }
 }

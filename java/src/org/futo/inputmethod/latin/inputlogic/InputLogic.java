@@ -1735,11 +1735,12 @@ public final class InputLogic {
     /** Whether the segmenter has anything to judge: a swipe, and a tap at either end. */
     private static boolean hasEndTapsBesideSwipe(final java.util.List<TapSwipeSession.Stroke> strokes) {
         if (strokes.size() < 2) return false;
-        boolean anySwipe = false;
+        int swipes = 0;
         for (final TapSwipeSession.Stroke s : strokes) {
-            if (s.getKind() == TapSwipeSession.Kind.SWIPE) { anySwipe = true; break; }
+            if (s.getKind() == TapSwipeSession.Kind.SWIPE) swipes++;
         }
-        return anySwipe && (strokes.get(0).getKind() == TapSwipeSession.Kind.TAP
+        // Taps at an end, or two or more swipes (a short swipe at an end can be its own word).
+        return swipes > 0 && (swipes >= 2 || strokes.get(0).getKind() == TapSwipeSession.Kind.TAP
                 || strokes.get(strokes.size() - 1).getKind() == TapSwipeSession.Kind.TAP);
     }
 

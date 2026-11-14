@@ -109,15 +109,29 @@ object TapSwipeSegmenter {
         val last = strokes.indexOfLast { it.isSwipe }
         val leadTaps = first
         val trailTaps = n - 1 - last
-        if (leadTaps == 0 && trailTaps == 0) return null
+        val swipes = strokes.count { it.isSwipe }
+        if (leadTaps == 0 && trailTaps == 0 && swipes < 2) return null
 
         val considered = ArrayList<Reading>()
-        // How many leading taps leave the swiped word, and how many trailing ones.
-        for (a in 0..minOf(leadTaps, MAX_TAP_WORD * MAX_TAP_WORDS_PER_END)) {
-            for (b in 0..minOf(trailTaps, MAX_TAP_WORD * MAX_TAP_WORDS_PER_END)) {
-                for (lead in partitions(strokes, 0, a)) {
-                    for (trail in partitions(strokes, n - b, n)) {
-                        reading(strokes, a, n - b, lead, trail, context, scorer)?.let { considered.add(it) }
+        // A short swipe at either end may be a word of its own ("my" + "friend"), like a short
+        // tapped word. Only with another swipe left for the middle.
+        val canSwipeLead = swipes >= 2 && strokes[0].isSwipe
+        val canSwipeTrail = swipes >= 2 && strokes[n - 1].isSwipe
+        for (swipeLead in listOf(false, true)) {
+            if (swipeLead && !canSwipeLead) continue
+            for (swipeTrail in listOf(false, true)) {
+                if (swipeTrail && !canSwipeTrail) continue
+                // How many leading taps leave the swiped word, and how many trailing ones.
+                val aMax = if (swipeLead) 0 else minOf(leadTaps, MAX_TAP_WORD * MAX_TAP_WORDS_PER_END)
+                val bMax = if (swipeTrail) 0 else minOf(trailTaps, MAX_TAP_WORD * MAX_TAP_WORDS_PER_END)
+                for (a in 0..aMax) {
+                    for (b in 0..bMax) {
+                        for (lead in partitions(strokes, 0, a)) {
+                            for (trail in partitions(strokes, n - b, n)) {
+                                reading(strokes, a, n - b, lead, trail, context, scorer, swipeLead, swipeTrail)
+                                    ?.let { considered.add(it) }
+                            }
+                        }
                     }
                 }
             }
@@ -213,9 +227,11 @@ object TapSwipeSegmenter {
     }
 
     private fun reading(
-        strokes: List<StrokeInfo>, midFrom: Int, midTo: Int,
-        lead: List<String>, trail: List<String>, context: List<String>, scorer: Scorer
+        strokes: List<StrokeInfo>, midFrom0: Int, midTo0: Int,
+        lead: List<String>, trail: List<String>, context: List<String>, scorer: Scorer,
+        swipeLead: Boolean = false, swipeTrail: Boolean = false
     ): Reading? {
+        val n = strokes.size
         val pieces = ArrayList<Piece>()
         val ctx = ArrayList(context)
         var at = 0
@@ -225,11 +241,27 @@ object TapSwipeSegmenter {
             at += w.length
             ctx.add(contextForm(w))
         }
+        var midFrom = midFrom0
+        var midTo = midTo0
+        if (swipeLead) {
+            val piece = shortSwipeWord(0, 1, ctx, scorer) ?: return null
+            pieces.add(piece)
+            ctx.add(contextForm(piece.text))
+            midFrom = 1
+        }
+        if (swipeTrail) midTo = n - 1
+        if (midFrom >= midTo || (midFrom until midTo).none { strokes[it].isSwipe }) return null
+        val split = lead.isNotEmpty() || trail.isNotEmpty() || swipeLead || swipeTrail
         val (word, s) = scorer.decode(midFrom, midTo, ctx) ?: return null
         if (word.isEmpty()) return null
-        if ((lead.isNotEmpty() || trail.isNotEmpty()) && s <= MIN_SPLIT_SWIPE_SCORE) return null
+        if (split && s <= MIN_SPLIT_SWIPE_SCORE) return null
         pieces.add(Piece(midFrom, midTo, word, false, s))
         ctx.add(word)
+        if (swipeTrail) {
+            val piece = shortSwipeWord(n - 1, n, ctx, scorer) ?: return null
+            pieces.add(piece)
+            ctx.add(contextForm(piece.text))
+        }
         at = midTo
         for (w in trail) {
             val ts = scorer.tappedWord(w, ctx) ?: return null
@@ -241,6 +273,18 @@ object TapSwipeSegmenter {
         val total = pieces.sumOf { it.score.toDouble() }.toFloat() -
             EXTRA_WORD_COST * (pieces.size - 1) - leadLetter
         return Reading(pieces, total)
+    }
+
+    /**
+     * A swipe at the end of a stroke list read as a word of its own: only when it reads as a short
+     * word ([MAX_TAP_WORD] letters or fewer) with a confident score. Longer pieces stay with the
+     * word, so a word swiped in two parts ("every" + "thing") is never split here. Added
+     * 2026-11-14: "my" + "friend" swiped in one burst read as "Mysteries".
+     */
+    private fun shortSwipeWord(from: Int, to: Int, ctx: List<String>, scorer: Scorer): Piece? {
+        val (word, score) = scorer.decode(from, to, ctx) ?: return null
+        if (word.isEmpty() || word.length > MAX_TAP_WORD || score <= MIN_SPLIT_SWIPE_SCORE) return null
+        return Piece(from, to, word, false, score)
     }
 
     /**

@@ -1082,7 +1082,10 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             TapSwipeSegmenter.StrokeInfo(it.isSwipe,
                 if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?')
         }
-        if (infos.none { it.isSwipe } || (infos.first().isSwipe && infos.last().isSwipe)) {
+        // Nothing to judge: no swipe, or swipes at both ends with only one swipe in all (a short
+        // swipe at an end can be its own word only when another swipe is left for the middle).
+        if (infos.none { it.isSwipe } ||
+            (infos.first().isSwipe && infos.last().isSwipe && infos.count { it.isSwipe } < 2)) {
             // Nothing to judge: one word. Recorded, so the finalizer knows not to wait.
             lastSegmentation = Segmentation(input.generation, strokes.size, listOf(whole.first),
                 listOf(intArrayOf(0, strokes.size)))
