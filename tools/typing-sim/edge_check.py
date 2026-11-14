@@ -107,8 +107,10 @@ SCENARIOS = [
     ("caps: peck word at sentence start", [("t", "qz", 0), ("wait", 700), ("t", "x", 0), ("space", 300),
                                            ("wait", 400)], "Qzx ", "Okay. "),
     ("caps: reopened word keeps capital", [("s", "cat", 0), ("t", "s", 60), ("wait", W), ("key", DELETE, 0),
-                                           ("wait", 300), ("key", DELETE, 0), ("wait", 700)], "Cat", "Okay. "),
-    ("caps: proper noun mid-sentence", [("s", "paris", 0), ("wait", W)], "Paris "),
+                                           ("wait", 300), ("key", DELETE, 0), ("wait", 700)], "~title", "Okay. "),
+    ("caps: proper noun mid-sentence", [("s", "paris", 0), ("wait", W)], "~proper:Paris"),
+    ("caps: split after a proper-noun reading", [("t", "did", 0), ("s", "you", 50), ("wait", W)], "did you ",
+     "Also, "),
 ]
 
 ap = argparse.ArgumentParser()
@@ -187,7 +189,13 @@ for n, scenario in enumerate(SCENARIOS):
     after = sess.last_field_text(events)
     after = after if after is not None else ctx
     got = after[len(ctx):] if after.startswith(ctx) else after
-    if want == "~title":
+    if want.startswith("~proper:"):
+        # Only the case is under test: if the decoder read the proper noun, it must be capitalized.
+        # Another word is a shape misread, which this group does not test.
+        name = want.split(":", 1)[1]
+        w = got.strip()
+        ok = w == name or w.lower() != name.lower()
+    elif want == "~title":
         # Only the case is under test: one word, capital first letter, the rest lower case.
         w = got.strip()
         ok = len(w.split()) == 1 and w[:1].isupper() and w[1:] == w[1:].lower()

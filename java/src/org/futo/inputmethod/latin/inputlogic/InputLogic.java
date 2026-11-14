@@ -1695,11 +1695,12 @@ public final class InputLogic {
         if (DEBUG_TAPSWIPE) Log.d(TAG, "tapswipe SEGMENT commit " + seg.words);
 
         // The segmenter works in lowercase. Case comes from what the user did: a tapped word keeps
-        // the letters exactly as tapped (shift included), and the first word keeps a capital the
-        // word on screen started with (sentence start). Without this, "If not" became "if not".
-        final String onScreen = mWordComposer.getTypedWord();
-        final boolean firstCapital = !TextUtils.isEmpty(onScreen)
-                && Character.isUpperCase(onScreen.codePointAt(0));
+        // the letters exactly as tapped (shift included), and the first word is capitalized when
+        // shift was on as the word started (sentence start, or a shift press). Not from the reading
+        // on screen: a proper-noun reading of the whole burst ("Diderot" for tapped "did" + swiped
+        // "you") gave "Did you" mid-sentence (user's test, 2026-11-14). Without any capital rule,
+        // "If not" at a sentence start became "if not".
+        final boolean firstCapital = mWordComposer.wasShiftedNoLock();
         for (int i = 0; i < seg.words.size(); i++) {
             final int[] r = seg.ranges.get(i);
             String word = tappedTextOrNull(strokes, r[0], r[1]);
