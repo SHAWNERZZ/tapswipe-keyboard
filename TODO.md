@@ -5,6 +5,24 @@ drop a task. Date each Done entry.
 
 ## Now
 
+- **CHECKPOINT 2026-11-14 (paused at the weekly usage limit, resets Tue 16:00).**
+  1. Short-swipe split fires far too often (regression from b5d32948f). User's
+     recording `typingtest-20261114-172603-common-100.jsonl`: 10 splits, nearly
+     all wrong: its -> "it as" (18.7 vs 12.8), want -> "was by" (12.6 vs 7.7),
+     what -> "was my", house -> "you see" (20.1 vs 16.8), different ->
+     "differed by", should -> "should add"; user also saw works -> "were ok".
+     A short last/first swipe read as a short word tips a modest whole reading.
+     Next: make `TapSwipeSegmenter.shortSwipeWord` need much stronger evidence
+     (higher minimum score for the short piece, an extra cost like
+     LEAD_LETTER_COST, or allow only when the one-word reading is poor), tune
+     on that recording (replay-words) plus lists/short-swipe-phrases.txt, then
+     run split_check, text_check, edge_check.
+  2. After a normal word's auto space, show the decoder's other candidates for
+     the committed word in the strip (corrections), not only next-word
+     predictions. Reuse the AlternativeOffer chip, several candidates.
+  3. Not pushed: b5d32948f (short swipes) and 3512340dd (split capital fix).
+     Ask the user about pushing / a v0.9.1 once 1 is fixed.
+
 - Phone use of the current dev APK (auto space, tapped short words, peck
   by pause, backspace space-first, capitalization fixes). Report what
   feels off; a typing test with a `text-*` list gives numbers.
