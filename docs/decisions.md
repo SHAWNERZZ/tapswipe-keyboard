@@ -283,6 +283,7 @@ Why: in the user's typing test (common-100) every such split was wrong: "its" be
 "house" became "you see", "want" became "was by". A two-thumb typist often swipes one word as two
 strokes, and a short piece nearly always reads as some short word.
 
-Rejected: a higher score threshold for the short piece. The wrong splits had margins of 3 to 8
-points, the right ones on the test list had similar margins, so no threshold separates them.
+Rejected: a higher score threshold for the short piece. The wrong splits won by 3 to 8 points
+("what" -> "was my" by 8.3), so a threshold must pass 8 points. Not measured on the right splits;
+the setting is the safe default until it is.
 Rejected: removing the code. The setting keeps it for typists who type short words this way.
