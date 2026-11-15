@@ -325,3 +325,22 @@ top word. "because" was second, so it would never get the bonus.
 
 Known limit: a word deleted with backspace is not unlearned (FUTO's choice in
 unlearnFromUserHistory), so mistakes you delete still count once.
+
+## 2026-11-15. A word deleted before the next word gives back one use
+
+Decision: a word is fresh from its commit until the next letter or swipe. Spaces and punctuation
+typed after it keep it fresh. When a delete reaches into a fresh word (backspace, the whole-word
+backspace, the reopen after a commit, a swipe up on delete, the delete key's slide), or a chip
+replaces it, one use of the word and of its pair with the word before comes out of the learned
+history. Never below zero. Replaces FUTO's removal of the whole entry on a reopen or a chip pick.
+
+Why: the user deletes a wrong word about as often by swiping as by picking a suggestion. With the
+personal bonus, a learned mistake wins later close calls. Removing the whole entry wiped out every
+use of a word the user types daily ("because" with 30 uses back to 0).
+
+Rejected: a 30 second window. The user chose "before I type anything else". Rejected: tracking the
+cursor to decide freshness. The delete key's slide selects text first, which looks like a cursor
+move. The check reads the text at the delete instead.
+
+Known: deleting only the last letters of a fresh word ("because" -> "becaus") also counts as
+deleting it.

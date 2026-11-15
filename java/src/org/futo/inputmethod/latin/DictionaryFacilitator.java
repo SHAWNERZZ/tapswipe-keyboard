@@ -173,8 +173,12 @@ public interface DictionaryFacilitator {
                           @Nonnull final NgramContext ngramContext, final long timeStampInSeconds,
                           final boolean blockPotentiallyOffensive, final boolean forceValidWord);
 
-    /** Forgets that [word] was typed after [prev]. For TapSwipe: a split the user took back. */
-    default void unlearnPairFromUserHistory(final String prev, final String word) {}
+    /**
+     * Takes one use of [word] out of the learned history, and one use of the pair [prev] [word]
+     * when that pair was learned. Never below zero. For TapSwipe: a word deleted or swapped right
+     * after it was typed was a mistake.
+     */
+    default void forgetOneUse(final String prev, final String word) {}
 
     void unlearnFromUserHistory(final String word,
             @Nonnull final NgramContext ngramContext, final long timeStampInSeconds,

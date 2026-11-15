@@ -31,7 +31,7 @@ class TapSwipePersonalTest {
     @Test fun aSplitCountsItsPairsNotItsWords() {
         TapSwipePersonal.source = Counts(mapOf("be" to 20, "cage" to 0, "because" to 9), emptyMap())
         assertEquals(0f, TapSwipePersonal.readingBonus(listOf("be", "cage")), 0f)
-        assertTrue(TapSwipePersonal.readingBonus(listOf("because")) > 5f)
+        assertTrue(TapSwipePersonal.readingBonus(listOf("because")) > 0.5f * TapSwipePersonal.WORD_WEIGHT)
     }
 
     @Test fun caseDoesNotHideAWord() {

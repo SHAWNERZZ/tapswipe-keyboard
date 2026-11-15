@@ -14,8 +14,6 @@ drop a task. Date each Done entry.
   separate strokes -> "to say"), none of the user's old wrong splits in
   replay.
 - Phone test of the personal bonus: "because" and "another" in real use.
-  Possible follow-up: unlearn a word deleted right after its auto space
-  (today a deleted mistake still counts once).
 - Ask the user: push `dev` and release v0.9.1? Not pushed: short-swipe
   split (now off by default), the split capital fix ("Also, did you"),
   correction chips.
@@ -68,6 +66,10 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-11-15. A word deleted or swapped before the next word gives back
+  one use (word and pair), on every delete path. Spaces and punctuation
+  keep it fresh. Reopen and chip pick no longer wipe a word's history.
 
 - 2026-11-14. Personal history bonus: words you type often win close
   calls and beat splits you never type ("because", "another"). Tapped

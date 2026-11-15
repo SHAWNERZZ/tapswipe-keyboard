@@ -326,20 +326,6 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     /**
      * Dynamically remove the unigram entry from the dictionary.
      */
-    /** Removes the n-gram [ngramContext] + [word], asynchronously, like the unigram removal. */
-    public void removeNgramEntryDynamically(final NgramContext ngramContext, final String word) {
-        reloadDictionaryIfRequired();
-        asyncExecuteTaskWithWriteLock(new Runnable() {
-            @Override
-            public void run() {
-                final BinaryDictionary binaryDictionary = getBinaryDictionary();
-                if (binaryDictionary == null) return;
-                runGCIfRequiredLocked(true /* mindsBlockByGC */);
-                binaryDictionary.removeNgramEntry(ngramContext, word);
-            }
-        });
-    }
-
     public void removeUnigramEntryDynamically(final String word) {
         reloadDictionaryIfRequired();
         asyncExecuteTaskWithWriteLock(new Runnable() {

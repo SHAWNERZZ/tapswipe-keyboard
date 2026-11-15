@@ -653,10 +653,9 @@ public final class InputLogic {
         }
 
         mConnection.deleteTextBeforeCursor(span);
-        if (!TextUtils.isEmpty(record.committedWord)) {
-            unlearnWord(record.committedWord, inputTransaction.mSettingsValues,
-                    Constants.EVENT_REVERT);
-        }
+        // The word is being fixed, so it was a mistake: one use comes back out of the history. Not
+        // removed: a word with many uses keeps them (TapSwipePersonal).
+        if (!TextUtils.isEmpty(record.committedWord)) forgetFreshWord(record.committedWord);
 
         final int[] codePoints = StringUtils.toCodePointArray(record.committedWord);
         mWordComposer.setComposingWord(codePoints, mImeHelper.getCodepointCoordinates(codePoints));
@@ -911,7 +910,10 @@ public final class InputLogic {
             final int lengthToDelete = WholeWordDelete.lengthToWhitespace(before);
             if (lengthToDelete <= 0) return;
 
+            final String freshSnapshot = textBeforeSelectionEnd();
+            final int freshEnd = mConnection.getExpectedSelectionEnd();
             mConnection.deleteTextBeforeCursor(lengthToDelete);
+            forgetFreshWordsDeleted(freshSnapshot, freshEnd);
             StatsUtils.onBackspaceWordDelete(lengthToDelete);
         } finally {
             mConnection.endBatchEdit();
@@ -1571,6 +1573,70 @@ public final class InputLogic {
 
     private AlternativeOffer mAlternativeOffer = null;
 
+    /**
+     * Words learned since the last letter typed, oldest first, each with the word before it:
+     * {word, previous word or null}. A word deleted or swapped while it is still here was a
+     * mistake, and gives back the use it was learned with (forgetOneUse). Several words when a
+     * split committed them together. Ended by the next letter or swipe, not by spaces or
+     * punctuation. Asked 2026-11-15.
+     */
+    private final ArrayList<String[]> mFreshWords = new ArrayList<>();
+
+    private void noteFreshWord(final String word, final NgramContext context) {
+        final CharSequence prev = context == null ? null : context.getNthPrevWord(1);
+        mFreshWords.add(new String[] { word, prev == null ? null : prev.toString() });
+        while (mFreshWords.size() > 4) mFreshWords.remove(0);
+    }
+
+    /** Gives back one use of [word] if it is fresh. */
+    private void forgetFreshWord(final String word) {
+        for (int i = mFreshWords.size() - 1; i >= 0; i--) {
+            if (mFreshWords.get(i)[0].equals(word)) {
+                mDictionaryFacilitator.forgetOneUse(mFreshWords.get(i)[1], word);
+                mFreshWords.remove(i);
+                return;
+            }
+        }
+    }
+
+    /** The text up to the end of the selection, or up to the cursor. For forgetFreshWordsDeleted. */
+    private String textBeforeSelectionEnd() {
+        if (mFreshWords.isEmpty()) return null;
+        final CharSequence before = mConnection.getTextBeforeCursor(80, 0);
+        if (before == null) return null;
+        if (!mConnection.hasSelection()) return before.toString();
+        final CharSequence selected = mConnection.getSelectedText(0);
+        return selected == null ? null : before.toString() + selected;
+    }
+
+    /**
+     * After a delete: gives back one use of each fresh word the delete reached into.
+     *
+     * [snapshot] is the text before the delete, up to [endBefore], where the delete started. The
+     * fresh words must sit at its end, followed only by spaces and punctuation; then the delete
+     * reached a word when it removed more than what follows it. Checking the text itself, not the
+     * cursor's travels, keeps this right for the delete key's slide, which selects first.
+     */
+    private void forgetFreshWordsDeleted(final String snapshot, final int endBefore) {
+        if (snapshot == null || mFreshWords.isEmpty() || endBefore < 0) return;
+        final int deleted = endBefore - mConnection.getExpectedSelectionStart();
+        if (deleted <= 0) return;
+        int at = snapshot.length();
+        while (at > 0 && !Character.isLetterOrDigit(snapshot.charAt(at - 1))) at--;
+        for (int i = mFreshWords.size() - 1; i >= 0; i--) {
+            final String word = mFreshWords.get(i)[0];
+            final int start = at - word.length();
+            if (start < 0 || !snapshot.regionMatches(start, word, 0, word.length())) return;
+            if (start > 0 && Character.isLetterOrDigit(snapshot.charAt(start - 1))) return;
+            if (deleted <= snapshot.length() - at) return;
+            mDictionaryFacilitator.forgetOneUse(mFreshWords.get(i)[1], word);
+            org.futo.inputmethod.latin.tapswipe.TypingTestEvents.backspaceTier("forget_use", word);
+            mFreshWords.remove(i);
+            at = start;
+            while (at > 0 && snapshot.charAt(at - 1) == ' ') at--;
+        }
+    }
+
     /** At most this many readings are offered, so a three-slot strip keeps one prediction. */
     private static final int MAX_OFFERED_READINGS = 2;
 
@@ -1655,18 +1721,13 @@ public final class InputLogic {
         mConnection.deleteTextBeforeCursor(expected.length());
         mConnection.commitText(picked.mWord + offer.separator, 1);
         mConnection.endBatchEdit();
-        if (shownWords.length == 1) {
-            unlearnWord(offer.shown, settingsValues, Constants.EVENT_REVERT);
-        } else {
-            // A split the user took back: forget its word pairs, so they stop earning a personal
-            // bonus (TapSwipePersonal). The words themselves may be fine elsewhere.
-            for (int i = 1; i < shownWords.length; i++) {
-                mDictionaryFacilitator.unlearnPairFromUserHistory(shownWords[i - 1], shownWords[i]);
-            }
-        }
+        // The words swapped out were a mistake: one use each comes back out of the history, and
+        // their pairs with it (TapSwipePersonal). Not removed: they may be right elsewhere.
+        for (final String w : shownWords) forgetFreshWord(w);
         // The picked word is what the user meant: count it, so it wins next time.
-        if (!picked.mWord.contains(" ")) {
-            performAdditionToUserHistoryDictionary(settingsValues, picked.mWord, contextBefore, 1);
+        if (!picked.mWord.contains(" ")
+                && performAdditionToUserHistoryDictionary(settingsValues, picked.mWord, contextBefore, 1)) {
+            noteFreshWord(picked.mWord, contextBefore);
         }
         mTapSwipeGraceRecord = null;
         mAutoSpaceWrittenAt = 0;
@@ -2029,6 +2090,7 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
+        mFreshWords.clear();
         // Speed is per text field: a fresh field is a fresh measurement.
         WpmTracker.reset();
         mEnteredText = null;
@@ -2645,6 +2707,7 @@ public final class InputLogic {
     public void onStartBatchInput(final SettingsValues settingsValues,
             final KeyboardSwitcher keyboardSwitcher) {
         mAlternativeOffer = null;
+        mFreshWords.clear();
         mAutoSpaceHeld = false;
         mRejoinEligible = mAutoSpaceWrittenAt > 0 && !mAutoPeriodWritten
                 && SystemClock.uptimeMillis() - mAutoSpaceWrittenAt < REJOIN_WINDOW_MS;
@@ -2855,8 +2918,12 @@ public final class InputLogic {
         }
 
         switch (event.mKeyCode) {
-            case Constants.CODE_DELETE:
+            case Constants.CODE_DELETE: {
+                final String freshSnapshot = textBeforeSelectionEnd();
+                final int freshEnd = mConnection.getExpectedSelectionEnd();
                 handleBackspaceEvent(event, inputTransaction, currentKeyboardScriptId);
+                forgetFreshWordsDeleted(freshSnapshot, freshEnd);
+            }
                 // Backspace is a functional key, but it affects the contents of the editor.
                 inputTransaction.setDidAffectContents();
                 break;
@@ -3049,6 +3116,9 @@ public final class InputLogic {
         mAlternativeOffer = null;
         mAutoSpaceHeld = false;
         final int codePoint = event.mCodePoint;
+        // A letter starts the next word: the words before it are no longer fresh. Spaces and
+        // punctuation keep them fresh.
+        if (Character.isLetterOrDigit(codePoint)) mFreshWords.clear();
         // TODO: refactor this method to stop flipping isComposingWord around all the time, and
         // make it shorter (possibly cut into several pieces). Also factor
         // handleNonSpecialCharacterEvent which has the same name as other handle* methods but is
@@ -4136,23 +4206,24 @@ public final class InputLogic {
                 mRecapitalizeStatus.getNewCursorEnd());
     }
 
-    private void performAdditionToUserHistoryDictionary(final SettingsValues settingsValues,
+    /** @return true when the word was learned */
+    private boolean performAdditionToUserHistoryDictionary(final SettingsValues settingsValues,
             final String suggestion, @Nonnull final NgramContext ngramContext, final int importance) {
         // If correction is not enabled, we don't add words to the user history dictionary.
         // That's to avoid unintended additions in some sensitive fields, or fields that
         // expect to receive non-words.
-        if (!settingsValues.mAutoCorrectionEnabledPerTextFieldSettings) return;
-        if (!settingsValues.isPersonalizationEnabled()) return;
-        if (settingsValues.mInputAttributes.mNoLearning) return;
+        if (!settingsValues.mAutoCorrectionEnabledPerTextFieldSettings) return false;
+        if (!settingsValues.isPersonalizationEnabled()) return false;
+        if (settingsValues.mInputAttributes.mNoLearning) return false;
 
         if (mConnection.hasSlowInputConnection()) {
             // Since we don't unlearn when the user backspaces on a slow InputConnection,
             // turn off learning to guard against adding typos that the user later deletes.
             Log.w(TAG, "Skipping learning due to slow InputConnection.");
-            return;
+            return false;
         }
 
-        if (TextUtils.isEmpty(suggestion)) return;
+        if (TextUtils.isEmpty(suggestion)) return false;
         final boolean wasAutoCapitalized =
                 mWordComposer.wasAutoCapitalized() && !mWordComposer.isMostlyCaps();
         final long timeStampInSeconds = TimeUnit.MILLISECONDS.toSeconds(
@@ -4172,6 +4243,7 @@ public final class InputLogic {
         mIme.addToHistory(suggestion, wasAutoCapitalized,
                 ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive,
                 importance, forceValidWord);
+        return true;
     }
 
     private boolean ensureSuggestionStripCompleted(final SettingsValues settingsValues,
@@ -5106,7 +5178,9 @@ public final class InputLogic {
         }
         // Add the word to the user history dictionary
         mDictionaryFacilitator.onWordCommitted(chosenWord);
-        performAdditionToUserHistoryDictionary(settingsValues, chosenWord, ngramContext, importance);
+        if (performAdditionToUserHistoryDictionary(settingsValues, chosenWord, ngramContext, importance)) {
+            noteFreshWord(chosenWord, ngramContext);
+        }
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "

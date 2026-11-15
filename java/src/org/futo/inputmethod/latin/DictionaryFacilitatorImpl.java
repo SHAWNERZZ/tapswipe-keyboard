@@ -808,16 +808,52 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     }
 
     @Override
-    public void unlearnPairFromUserHistory(final String prev, final String word) {
-        if (TextUtils.isEmpty(prev) || TextUtils.isEmpty(word)) return;
+    public void forgetOneUse(final String prev, final String word) {
+        if (TextUtils.isEmpty(word)) return;
+        final int timestamp = (int) TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
         for (final DictionaryGroup group : mDictionaryGroups) {
             final ExpandableBinaryDictionary d = group.getSubDict(Dictionary.TYPE_USER_HISTORY);
             if (d == null) continue;
-            for (final String p : new String[] { prev, prev.toLowerCase() }) {
-                d.removeNgramEntryDynamically(new NgramContext(new NgramContext.WordInfo(p)), word);
-                d.removeNgramEntryDynamically(new NgramContext(new NgramContext.WordInfo(p)), word.toLowerCase());
+            // The form the history stored: as typed, or lower case after an automatic capital.
+            String form = null;
+            for (final String f : new String[] { word, word.toLowerCase(), capitalizeFirst(word) }) {
+                final org.futo.inputmethod.latin.makedict.WordProperty p = historyEntry(group, f);
+                if (p != null && p.mProbabilityInfo != null && p.mProbabilityInfo.mCount > 0) {
+                    form = f;
+                    break;
+                }
             }
+            if (form == null) continue;
+            // The count update adds to the word and to its pair with the previous word, so pass the
+            // previous word only when that pair has a use to take back.
+            NgramContext context = NgramContext.EMPTY_PREV_WORDS_INFO;
+            if (!TextUtils.isEmpty(prev)) {
+                for (final String pf : new String[] { prev, prev.toLowerCase(), capitalizeFirst(prev) }) {
+                    if (historyPairCount(group, pf, form) > 0) {
+                        context = new NgramContext(new WordInfo(pf));
+                        break;
+                    }
+                }
+            }
+            d.updateEntriesForWord(context, form, true, -1, timestamp);
         }
+    }
+
+    private static String capitalizeFirst(final String s) {
+        if (s.isEmpty()) return s;
+        return s.substring(0, 1).toUpperCase() + s.substring(1);
+    }
+
+    private static int historyPairCount(final DictionaryGroup group, final String prev, final String word) {
+        final org.futo.inputmethod.latin.makedict.WordProperty p = historyEntry(group, prev);
+        if (p == null || p.mNgrams == null) return 0;
+        int best = 0;
+        for (final org.futo.inputmethod.latin.makedict.NgramProperty n : p.mNgrams) {
+            if (n.mTargetWord == null || n.mTargetWord.mProbabilityInfo == null) continue;
+            if (!n.mTargetWord.mWord.equals(word)) continue;
+            best = Math.max(best, n.mTargetWord.mProbabilityInfo.mCount);
+        }
+        return best;
     }
 
     @Override
