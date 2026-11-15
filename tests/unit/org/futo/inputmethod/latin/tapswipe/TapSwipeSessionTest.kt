@@ -584,4 +584,44 @@ class TapSwipeSessionTest {
         assertEquals(null, s.readingFor(-1))
         assertEquals(null, s.readingFor(9999))
     }
+
+    private fun seg(pointer: Int, vararg pts: Int) =
+        org.futo.inputmethod.latin.common.InputPointers.GestureSegment(pointer).apply {
+            var i = 0
+            while (i < pts.size) { x.add(pts[i]); y.add(pts[i + 1]); t.add(pts[i + 2]); i += 3 }
+        }
+
+    // Two thumbs: the right one swipes i -> t, the left taps s while it moves (user's "its").
+    @Test fun aStillFingerInATwoThumbGestureIsATap() {
+        val s = session()
+        val added = s.addSwipeSegments(
+            listOf(seg(1, 800, 100, 0, 600, 100, 100, 400, 100, 200), seg(0, 100, 200, 150, 101, 200, 220)),
+            0, 0, { it / 1000f }, { it / 1000f }, { _, _ -> 's'.code }, 0.1f)
+        assertEquals(2, added)
+        val strokes = s.strokes
+        assertEquals(TapSwipeSession.Kind.SWIPE, strokes[0].kind)
+        assertEquals(TapSwipeSession.Kind.TAP, strokes[1].kind)
+        assertEquals('s'.code, strokes[1].codePoint)
+        assertEquals(150f, strokes[1].downT, 0.01f)
+        assertEquals(220f, strokes[1].t[0], 0.01f)
+        assertTrue(strokes[0].gesture >= 0)
+        assertEquals(strokes[0].gesture, strokes[1].gesture)
+    }
+
+    @Test fun aLoneSwipeHasNoGestureAndStaysASwipe() {
+        val s = session()
+        s.addSwipeSegments(listOf(seg(0, 100, 200, 0, 102, 200, 50)), 0, 0, { it / 1000f }, { it / 1000f },
+            { _, _ -> 'a'.code }, 0.1f)
+        assertEquals(TapSwipeSession.Kind.SWIPE, s.strokes[0].kind)
+        assertEquals(-1, s.strokes[0].gesture)
+    }
+
+    @Test fun twoGesturesGetDifferentIds() {
+        val s = session()
+        val two = { listOf(seg(0, 100, 100, 0, 300, 100, 100), seg(1, 600, 100, 50, 800, 100, 150)) }
+        s.addSwipeSegments(two(), 0, 0, { it / 1000f }, { it / 1000f }, null, 0f)
+        s.addSwipeSegments(two(), 0, 0, { it / 1000f }, { it / 1000f }, null, 0f)
+        assertEquals(s.strokes[0].gesture, s.strokes[1].gesture)
+        assertNotEquals(s.strokes[1].gesture, s.strokes[2].gesture)
+    }
 }

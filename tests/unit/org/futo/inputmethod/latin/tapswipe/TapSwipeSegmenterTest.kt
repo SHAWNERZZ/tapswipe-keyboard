@@ -269,4 +269,24 @@ class TapSwipeSegmenterTest {
             emptyMap())
         assertNull(TapSwipeSegmenter.segment(listOf(swipe(), swipe()), emptyList(), fake))
     }
+
+    @Test fun neverSplitsInsideOneTwoThumbGesture() {
+        // "want": taps-free, but a leading tap run ("I") then two thumbs in one gesture. The cut
+        // between the two thumbs would read "was by"; it must not be considered.
+        TapSwipeSegmenter.SHORT_SWIPE_WORDS = true
+        val fake = Fake(mapOf("1-3" to ("want" to 7.7f), "1-2" to ("was" to 6.6f), "2-3" to ("by" to 8.0f),
+            "0-3" to ("Iwant" to -5f)), mapOf("i" to 5f))
+        val strokes = listOf(StrokeInfo(false, 'i'), StrokeInfo(true, '?', 4), StrokeInfo(true, '?', 4))
+        val r = TapSwipeSegmenter.segment(strokes, emptyList(), fake)!!
+        assertTrue(r.considered.any { it.words.contains("want") })
+        assertTrue(r.considered.none { it.words.contains("by") })
+    }
+
+    @Test fun aTapInsideAGestureStaysWithTheWord() {
+        // "its": swipe i-t and a tap on s in one gesture. Never "it" + "s".
+        val fake = Fake(mapOf("0-2" to ("its" to 12.8f), "0-1" to ("it" to 13.3f)), mapOf("s" to 9f))
+        val r = TapSwipeSegmenter.segment(listOf(StrokeInfo(true, '?', 2), StrokeInfo(false, 's', 2)),
+            emptyList(), fake)
+        assertTrue(r == null || !r.best.isSplit)
+    }
 }

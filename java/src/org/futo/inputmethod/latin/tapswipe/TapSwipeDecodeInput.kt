@@ -32,7 +32,9 @@ class TapSwipeDecodeInput(
         @JvmField val isSwipe: Boolean,
         @JvmField val codePoint: Int,
         @JvmField val seg: SwipeDecoder.SwipeSeg,
-        @JvmField val right: Boolean
+        @JvmField val right: Boolean,
+        /** See TapSwipeSession.Stroke.gesture. */
+        @JvmField val gesture: Int = -1
     )
 
     val isEmpty: Boolean get() = left.isEmpty() && right.isEmpty()

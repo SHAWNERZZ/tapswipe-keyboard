@@ -579,6 +579,27 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             return out
         }
 
+        /**
+         * The code of the letter key nearest a normalized point, if within one key of it; else 0.
+         * For a finger folded into another finger's gesture that did not move (a tap).
+         */
+        @JvmStatic
+        fun nearestLetter(x: Float, y: Float): Int {
+            val info = appliedLayoutInfo
+            val half = normalizedKeyHalfExtent() ?: return 0
+            val kw = half[0] * 2f
+            val kh = half[1] * 2f
+            if (kw <= 0f || kh <= 0f) return 0
+            var best = Float.MAX_VALUE
+            var code = 0
+            for (i in info.letters.indices) {
+                if (i >= info.xs.size || i >= info.ys.size) break
+                val d = Math.hypot(((info.xs[i] - x) / kw).toDouble(), ((info.ys[i] - y) / kh).toDouble()).toFloat()
+                if (d < best) { best = d; code = info.letters[i].code }
+            }
+            return if (best <= 1.0f) code else 0
+        }
+
         /** Key centres and size for the soft order across streams, or null before a layout applies. */
         @JvmStatic
         fun timingGeometry(): org.futo.inputmethod.latin.tapswipe.TapSwipeTimingOrder.Geometry? {
@@ -1084,7 +1105,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         val strokes = input.strokes
         val infos = strokes.map {
             TapSwipeSegmenter.StrokeInfo(it.isSwipe,
-                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?')
+                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?', it.gesture)
         }
         // Nothing to judge: no swipe, or swipes at both ends with only one swipe in all (a short
         // swipe at an end can be its own word only when another swipe is left for the middle).
@@ -1188,7 +1209,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         val combined = input.prefixStrokes + input.strokes
         val infos = combined.map {
             TapSwipeSegmenter.StrokeInfo(it.isSwipe,
-                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?')
+                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?', it.gesture)
         }
         // The previous word is committed text, so it is the last context word. The joined reading
         // replaces it, so it must not be its own context.

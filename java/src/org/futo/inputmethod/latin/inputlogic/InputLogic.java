@@ -1163,7 +1163,9 @@ public final class InputLogic {
         }
 
         final int added = session.addSwipeSegments(batchPointers.getGestureSegments(), batchOrigin,
-                mTapSwipeSessionOriginMs, norm.getX(), norm.getY());
+                mTapSwipeSessionOriginMs, norm.getX(), norm.getY(),
+                (x, y) -> SwipeDecoderDictionary.nearestLetter(x, y),
+                SwipeDecoderDictionary.normalizedKeyWidth());
         org.futo.inputmethod.latin.tapswipe.TypingTestEvents.swipeAbsorbed(added, session.getStrokes().size(), session.getGeneration());
         publishGestureTrail();
         // A swipe joining the word ends peck mode immediately, and proves this is not someone
@@ -1399,8 +1401,13 @@ public final class InputLogic {
 
     /** Whether the open word has been written to the editor, so a space can follow it. */
     public boolean isTapSwipeWordOnScreen() {
-        return mTapSwipeSession.isOpen() && mTapSwipeSession.getHasComposed()
-                && mWordComposer.isComposingWord();
+        if (!(mTapSwipeSession.isOpen() && mTapSwipeSession.getHasComposed()
+                && mWordComposer.isComposingWord())) return false;
+        // With a swipe in the word, the decode of every stroke must have been written. A tapped
+        // first letter is on screen before the swipe's decode lands, and the space then committed
+        // just that letter ("w" for "which", seen in replays on 2026-11-14).
+        return !mTapSwipeSession.getHasSwipe()
+                || mTapSwipeSession.readingFor(mTapSwipeSession.getStrokes().size()) != null;
     }
 
     /** Identifies the word for the auto space timer: the session generation and stroke count. */

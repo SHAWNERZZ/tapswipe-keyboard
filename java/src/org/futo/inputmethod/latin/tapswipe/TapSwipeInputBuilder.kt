@@ -118,13 +118,13 @@ object TapSwipeInputBuilder {
 
         val snapshots = if (liveSegments != null) emptyList() else finished.map { s ->
             TapSwipeDecodeInput.StrokeSnapshot(s.kind == TapSwipeSession.Kind.SWIPE, s.codePoint, s.toSeg(),
-                s.hand == TapSwipeSession.Hand.RIGHT)
+                s.hand == TapSwipeSession.Hand.RIGHT, s.gesture)
         }
 
         val prefix = if (liveSegments != null) null else session.prefix
         val prefixSnapshots = prefix?.strokes?.map { s ->
             TapSwipeDecodeInput.StrokeSnapshot(s.kind == TapSwipeSession.Kind.SWIPE, s.codePoint, s.toSeg(),
-                s.hand == TapSwipeSession.Hand.RIGHT)
+                s.hand == TapSwipeSession.Hand.RIGHT, s.gesture)
         } ?: emptyList()
 
         return TapSwipeDecodeInput(

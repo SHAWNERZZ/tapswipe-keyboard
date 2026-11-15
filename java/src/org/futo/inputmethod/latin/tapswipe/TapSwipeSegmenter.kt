@@ -64,8 +64,18 @@ object TapSwipeSegmenter {
      */
     @JvmField var TIE = 2.0f
 
-    /** One stroke as the segmenter sees it: a swipe, or a tap on a known letter. */
-    class StrokeInfo(@JvmField val isSwipe: Boolean, @JvmField val letter: Char)
+    /**
+     * One stroke as the segmenter sees it: a swipe, or a tap on a known letter. [gesture] is the
+     * two-thumb gesture it came from, or -1 (see TapSwipeSession.Stroke.gesture).
+     */
+    class StrokeInfo @JvmOverloads constructor(
+        @JvmField val isSwipe: Boolean, @JvmField val letter: Char, @JvmField val gesture: Int = -1)
+
+    /** Whether a word may end between strokes [i] - 1 and [i]: not inside one two-thumb gesture. */
+    private fun canCut(strokes: List<StrokeInfo>, i: Int): Boolean {
+        val g = strokes[i].gesture
+        return g < 0 || strokes[i - 1].gesture != g
+    }
 
     /** One word of a reading: strokes [from] until [to], and its text. */
     data class Piece(val from: Int, val to: Int, val text: String, val tapped: Boolean, val score: Float)
@@ -178,7 +188,7 @@ object TapSwipeSegmenter {
     fun rejoin(strokes: List<StrokeInfo>, prefixCount: Int, prefixWord: String, context: List<String>,
                scorer: Scorer): String? {
         val n = strokes.size
-        if (prefixCount <= 0 || prefixCount >= n) return null
+        if (prefixCount <= 0 || prefixCount >= n || !canCut(strokes, prefixCount)) return null
         val (joined, joinedScore) = scorer.decode(0, n, context) ?: return null
         if (joined.isEmpty() || joined.equals(prefixWord, ignoreCase = true)) return null
         val (_, leftScore) = scorer.decode(0, prefixCount, context) ?: return joined
@@ -269,6 +279,8 @@ object TapSwipeSegmenter {
             at += w.length
             ctx.add(contextForm(w))
         }
+        // Fingers that were down at the same time are one word.
+        for (k in 1 until pieces.size) if (!canCut(strokes, pieces[k].from)) return null
         val leadLetter = if (lead.firstOrNull()?.length == 1) LEAD_LETTER_COST else 0f
         val total = pieces.sumOf { it.score.toDouble() }.toFloat() -
             EXTRA_WORD_COST * (pieces.size - 1) - leadLetter

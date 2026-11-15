@@ -287,3 +287,21 @@ Rejected: a higher score threshold for the short piece. The wrong splits won by 
 ("what" -> "was my" by 8.3), so a threshold must pass 8 points. Not measured on the right splits;
 the setting is the safe default until it is.
 Rejected: removing the code. The setting keeps it for typists who type short words this way.
+
+## 2026-11-14. Two-thumb gestures: still fingers are taps, and no split inside one gesture
+
+Decision: when Android folds a second finger into a gesture, a finger that moved less than half a
+key becomes a tap with its letter. Strokes from one gesture (fingers down at the same time) are one
+word: the segmenter never cuts between them, and a rejoin never starts inside one.
+
+Why: the user's recordings showed the wrong splits were not decoder errors. In "its" the left thumb
+tapped s while the right swiped i-t. The tap was stored as a swipe, lost its letter, and read as
+"as". In "want", "house", "different" the two thumbs overlapped. In 8 recordings, 408 of 410
+two-finger gestures overlapped and every one was a single word; 207 held a finger that did not move.
+
+Rejected: tuning the split score threshold. The scores were not the problem: the input was
+mislabeled. Rejected: a gap-in-time rule between strokes. One gesture already means the fingers
+overlapped, which is a stronger and exact signal.
+
+Also: the auto space now waits until the decode of every stroke has been written. Before, a tapped
+first letter counted as "on screen", and a slow decode let the space commit just that letter.

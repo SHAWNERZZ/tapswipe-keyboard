@@ -60,7 +60,12 @@ class TapSwipeSession {
          * the keyboard registered the tap, which is the lift. Ordering across the two thumbs needs
          * the touch, not the lift. NaN when unknown.
          */
-        val downT: Float = Float.NaN
+        val downT: Float = Float.NaN,
+        /**
+         * Which two-thumb gesture this stroke came from, or -1. Strokes of one gesture had fingers
+         * down at the same time, so they are one word: the segmenter never splits between them.
+         */
+        val gesture: Int = -1
     ) {
         val isEmpty: Boolean get() = x.isEmpty()
         val hasViewPoints: Boolean get() = viewX.isNotEmpty() && viewX.size == viewY.size
@@ -69,7 +74,7 @@ class TapSwipeSession {
         /** The same stroke, moved by [dtMs] on the timeline. */
         fun shifted(dtMs: Float): Stroke = Stroke(kind, hand, x, y,
             FloatArray(t.size) { t[it] + dtMs }, codePoint, viewX, viewY,
-            if (downT.isNaN()) downT else downT + dtMs)
+            if (downT.isNaN()) downT else downT + dtMs, gesture)
     }
 
     /**
@@ -444,6 +449,9 @@ class TapSwipeSession {
 
     // ------------------------------------------------------------------ accumulation
 
+    /** Numbers two-thumb gestures for [Stroke.gesture]. Never reset, so ids never repeat. */
+    private var nextGesture = 0
+
     fun addStroke(stroke: Stroke): Boolean {
         if (stroke.isEmpty) return false
         if (strokesInternal.size >= MAX_STROKES) {
@@ -489,16 +497,27 @@ class TapSwipeSession {
      *        (`BatchInputArbiter.sGestureFirstDownTime`), so raw segment times are not comparable
      *        across batches.
      * @param sessionOriginMs absolute time of this session's t=0.
+     * @param letterAt the letter key code at a normalized point, or 0. With [keyWidth], it turns a
+     *        finger that barely moved during another finger's gesture into a tap. Null keeps every
+     *        segment a swipe.
+     * @param keyWidth letter key width in normalized space
      */
+    @JvmOverloads
     fun addSwipeSegments(
         segments: List<InputPointers.GestureSegment>,
         batchOriginMs: Long,
         sessionOriginMs: Long,
         normalizeX: (Float) -> Float,
-        normalizeY: (Float) -> Float
+        normalizeY: (Float) -> Float,
+        letterAt: ((Float, Float) -> Int)? = null,
+        keyWidth: Float = 0f
     ): Int {
         val shift = (batchOriginMs - sessionOriginMs).toFloat()
         var added = 0
+        // Two or more fingers in one gesture were down at the same time: one word (user's
+        // recordings, 2026-11-14: 408 of 410 such gestures overlapped, and all were one word).
+        val fingers = segments.count { it.x.length > 0 }
+        val gesture = if (fingers >= 2) nextGesture++ else -1
         for (seg in segments) {
             val n = seg.x.length
             if (n <= 0) continue
@@ -522,7 +541,24 @@ class TapSwipeSession {
             }
 
             val hand = if (seg.pointerId == 1) Hand.RIGHT else Hand.LEFT
-            if (addStroke(Stroke(Kind.SWIPE, hand, xs, ys, ts, 0, viewXs, viewYs))) added++
+            // A finger that barely moved while the other thumb swiped is a tap: Android folds it
+            // into the gesture as a segment. Kept a swipe, it lost its letter, and the segmenter
+            // read the tap on s in "its" as the word "as" ("it as", user's test, 2026-11-14).
+            // Same cutoff as the soft time order (TapSwipeInputBuilder): half a key.
+            if (fingers >= 2 && letterAt != null && keyWidth > 0f) {
+                var length = 0f
+                for (i in 1 until n) length += Math.hypot(
+                    (xs[i] - xs[i - 1]).toDouble(), (ys[i] - ys[i - 1]).toDouble()).toFloat()
+                val code = if (length < keyWidth * 0.5f) letterAt(xs.average().toFloat(), ys.average().toFloat()) else 0
+                if (code > 0) {
+                    val m = n / 2
+                    if (addStroke(Stroke(Kind.TAP, hand, floatArrayOf(xs[m]), floatArrayOf(ys[m]),
+                            floatArrayOf(ts[n - 1]), code, floatArrayOf(viewXs[m]), floatArrayOf(viewYs[m]),
+                            ts[0], gesture))) added++
+                    continue
+                }
+            }
+            if (addStroke(Stroke(Kind.SWIPE, hand, xs, ys, ts, 0, viewXs, viewYs, gesture = gesture))) added++
         }
         return added
     }
