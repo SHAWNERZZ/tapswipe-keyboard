@@ -5,6 +5,14 @@ drop a task. Date each Done entry.
 
 ## Now
 
+- Phone test of the two-thumb gesture fix (da8c26429): "its", "should",
+  "splitting", "different". Unknown: whether "Above" -> "A voice" and
+  "weird" -> "were I" are fixed; they may be separate strokes, which the
+  gesture rule does not cover. A recording with those words would show.
+- Decide: short-swipe split on by default? With the gesture rule: 11/14
+  on the short-swipe list (off: 5/14), one wrong ("today" swiped as two
+  separate strokes -> "to say"), none of the user's old wrong splits in
+  replay.
 - Ask the user: push `dev` and release v0.9.1? Not pushed: short-swipe
   split (now off by default), the split capital fix ("Also, did you"),
   correction chips.
@@ -57,6 +65,10 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-11-14. Two-thumb gestures: a finger that does not move is a tap
+  with its letter; no split inside one gesture ("its" no longer gives
+  "it as"). The auto space waits for the decode of every stroke.
 
 - 2026-11-14. Correction chips: after a word commits, its next two
   readings go first in the strip (center and left), and a prediction
