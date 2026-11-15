@@ -88,6 +88,7 @@ import java.text.BreakIterator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -1537,74 +1538,116 @@ public final class InputLogic {
     private String mLastSegmentAlternative = null;
 
     /**
-     * The other reading of the words just committed, shown first in the suggestion strip. Tapping
-     * it replaces [shown] with [replacement]. Valid only while exactly [shown] plus [separator]
-     * sits before the cursor and nothing is being composed.
+     * Other readings of the words just committed, shown first in the suggestion strip. Tapping one
+     * replaces [shown] with that reading. Valid only while exactly [shown] plus [separator] sits
+     * before the cursor and nothing is being composed.
      */
     private static final class AlternativeOffer {
         final String shown;
-        final String replacement;
         final String separator;
-        final SuggestedWordInfo info;
+        final List<SuggestedWordInfo> infos;
 
-        AlternativeOffer(String shown, String replacement, String separator) {
+        AlternativeOffer(String shown, List<String> replacements, String separator) {
             this.shown = shown;
-            this.replacement = replacement;
             this.separator = separator;
-            this.info = new SuggestedWordInfo(replacement, "", 0, SuggestedWordInfo.KIND_CORRECTION,
-                    null, 0, 0);
+            this.infos = new ArrayList<>();
+            for (final String r : replacements) {
+                infos.add(new SuggestedWordInfo(r, "", 0, SuggestedWordInfo.KIND_CORRECTION, null, 0, 0));
+            }
+        }
+
+        SuggestedWordInfo find(final SuggestedWordInfo info) {
+            for (final SuggestedWordInfo i : infos) if (i == info) return i;
+            return null;
         }
     }
 
     private AlternativeOffer mAlternativeOffer = null;
 
-    private void registerAlternativeOffer(final String shown, String alternative, final String separator) {
+    /** At most this many readings are offered, so a three-slot strip keeps one prediction. */
+    private static final int MAX_OFFERED_READINGS = 2;
+
+    private void registerAlternativeOffer(final String shown, final List<String> alternatives,
+            final String separator) {
         mAlternativeOffer = null;
-        if (TextUtils.isEmpty(shown) || TextUtils.isEmpty(alternative)) return;
-        if (Character.isUpperCase(shown.codePointAt(0))) alternative = capitalizeFirst(alternative);
-        if (alternative.equalsIgnoreCase(shown)) return;
-        mAlternativeOffer = new AlternativeOffer(shown, alternative, separator);
-        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.alternativeOffered(shown, alternative);
+        if (TextUtils.isEmpty(shown) || alternatives == null) return;
+        final boolean capital = Character.isUpperCase(shown.codePointAt(0));
+        final ArrayList<String> list = new ArrayList<>();
+        for (String a : alternatives) {
+            if (list.size() >= MAX_OFFERED_READINGS) break;
+            if (TextUtils.isEmpty(a)) continue;
+            if (capital) a = capitalizeFirst(a);
+            if (a.equalsIgnoreCase(shown)) continue;
+            boolean seen = false;
+            for (final String b : list) seen |= b.equalsIgnoreCase(a);
+            if (!seen) list.add(a);
+        }
+        if (list.isEmpty()) return;
+        mAlternativeOffer = new AlternativeOffer(shown, list, separator);
+        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.alternativeOffered(shown,
+                TextUtils.join("|", list));
     }
 
     /**
-     * The alternative chip for the suggestion strip, or null. See {@link AlternativeOffer}.
+     * Readings of a committed word from its suggestion list, best first, for the alternative
+     * chips. Only plain words: no emoji, punctuation, or predictions.
      */
-    public SuggestedWordInfo tapSwipeAlternativeChip() {
+    private List<String> decoderReadings(final SuggestedWords words) {
+        final ArrayList<String> out = new ArrayList<>();
+        if (words == null) return out;
+        for (int i = 0; i < words.size(); i++) {
+            final SuggestedWordInfo info = words.getInfo(i);
+            final int kind = info.getKind();
+            if (kind != SuggestedWordInfo.KIND_TYPED && kind != SuggestedWordInfo.KIND_CORRECTION
+                    && kind != SuggestedWordInfo.KIND_COMPLETION
+                    && kind != SuggestedWordInfo.KIND_WHITELIST) continue;
+            final String w = info.mWord;
+            if (TextUtils.isEmpty(w) || !w.matches("[\\p{L}'\\-]+")) continue;
+            out.add(w);
+        }
+        return out;
+    }
+
+    /**
+     * The alternative chips for the suggestion strip, best first, or an empty list. See
+     * {@link AlternativeOffer}.
+     */
+    public List<SuggestedWordInfo> tapSwipeAlternativeChips() {
         final AlternativeOffer offer = mAlternativeOffer;
-        if (offer == null) return null;
+        if (offer == null) return java.util.Collections.emptyList();
         // Never while a new word is being typed. A swipe's decode lands before anything of the word
         // is composed, and the chip put first in that list became the word: "but I" + swipe "was"
         // wrote "but" (user's test, 2026-11-14). The offer ends with the first new stroke.
         if (mWordComposer.isComposingWord() || mTapSwipeSession.isOpen()) {
             mAlternativeOffer = null;
-            return null;
+            return java.util.Collections.emptyList();
         }
         final String expected = offer.shown + offer.separator;
         final CharSequence before = mConnection.getTextBeforeCursor(expected.length(), 0);
         if (before == null || !TextUtils.equals(before, expected)) {
             mAlternativeOffer = null;
-            return null;
+            return java.util.Collections.emptyList();
         }
-        return offer.info;
+        return offer.infos;
     }
 
-    /** Replaces the committed words with the offered reading. @return true if done */
-    private boolean pickTapSwipeAlternative(final SettingsValues settingsValues) {
+    /** Replaces the committed words with the picked reading. @return true if done */
+    private boolean pickTapSwipeAlternative(final SettingsValues settingsValues,
+            final SuggestedWordInfo picked) {
         final AlternativeOffer offer = mAlternativeOffer;
         mAlternativeOffer = null;
-        if (offer == null || mWordComposer.isComposingWord()) return false;
+        if (offer == null || picked == null || mWordComposer.isComposingWord()) return false;
         final String expected = offer.shown + offer.separator;
         final CharSequence before = mConnection.getTextBeforeCursor(expected.length(), 0);
         if (before == null || !TextUtils.equals(before, expected)) return false;
         mConnection.beginBatchEdit();
         mConnection.deleteTextBeforeCursor(expected.length());
-        mConnection.commitText(offer.replacement + offer.separator, 1);
+        mConnection.commitText(picked.mWord + offer.separator, 1);
         mConnection.endBatchEdit();
         if (!offer.shown.contains(" ")) unlearnWord(offer.shown, settingsValues, Constants.EVENT_REVERT);
         mTapSwipeGraceRecord = null;
         mAutoSpaceWrittenAt = 0;
-        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.alternativePicked(offer.shown, offer.replacement);
+        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.alternativePicked(offer.shown, picked.mWord);
         return true;
     }
 
@@ -2192,8 +2235,8 @@ public final class InputLogic {
                 event, SystemClock.uptimeMillis(), mSpaceState, keyboardShiftState);
         // TapSwipe: the alternative chip after a split, a join, or a rejoin.
         final AlternativeOffer offer = mAlternativeOffer;
-        if (offer != null && suggestionInfo == offer.info) {
-            pickTapSwipeAlternative(settingsValues);
+        if (offer != null && offer.find(suggestionInfo) != null) {
+            pickTapSwipeAlternative(settingsValues, suggestionInfo);
             inputTransaction.setDidAffectContents();
             inputTransaction.setRequiresUpdateSuggestions();
             inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
@@ -3169,20 +3212,25 @@ public final class InputLogic {
         // last now. The last stays composing and is committed below like any other word.
         final boolean tapSwipeSegmented = isTapSwipeMode() && mWordComposer.isComposingWord()
                 && commitTapSwipeSegments(settingsValues);
-        // The other reading of this word, offered in the suggestion strip after the commit.
-        String offerAlternative = null;
+        // Other readings of this word, offered in the suggestion strip after the commit: the
+        // segmenter's other reading first, then the decoder's next candidates. Not for a peck
+        // word: it is spelled out on purpose.
+        final ArrayList<String> offerAlternatives = new ArrayList<>();
         String offerShown = null;
         if (isTapSwipeMode()) {
             if (tapSwipeSegmented) {
-                offerAlternative = mLastSegmentAlternative;
+                if (mLastSegmentAlternative != null) offerAlternatives.add(mLastSegmentAlternative);
                 offerShown = mLastSegmentShown;
             } else if (rejoinAlternative != null) {
-                offerAlternative = rejoinAlternative;
-            } else if (mWordComposer.isComposingWord()) {
+                offerAlternatives.add(rejoinAlternative);
+            } else if (mWordComposer.isComposingWord() && !isTapSwipePeckWord()) {
                 final SwipeDecoderDictionary.Companion.Segmentation seg =
                         SwipeDecoderDictionary.segmentationFor(mTapSwipeSession.getGeneration(),
                                 mTapSwipeSession.getStrokes().size());
-                if (seg != null && seg.words.size() == 1) offerAlternative = seg.alternative;
+                if (seg != null && seg.words.size() == 1 && seg.alternative != null) {
+                    offerAlternatives.add(seg.alternative);
+                }
+                offerAlternatives.addAll(decoderReadings(mSuggestedWords));
             }
         }
         // isComposingWord() may have changed since we stored wasComposing
@@ -3214,11 +3262,11 @@ public final class InputLogic {
                 commitTyped(settingsValues,
                         StringUtils.newSingleCodePointString(codePoint));
             }
-            if (offerAlternative != null) {
+            if (!offerAlternatives.isEmpty()) {
                 final LastComposedWord last = mLastComposedWord;
                 final String shown = offerShown != null ? offerShown
                         : (last != null && last.mCommittedWord != null ? last.mCommittedWord.toString() : null);
-                registerAlternativeOffer(shown, offerAlternative,
+                registerAlternativeOffer(shown, offerAlternatives,
                         StringUtils.newSingleCodePointString(codePoint));
             }
         }

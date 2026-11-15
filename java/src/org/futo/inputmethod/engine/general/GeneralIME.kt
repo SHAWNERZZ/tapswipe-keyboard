@@ -454,12 +454,12 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
 
         val filtered = unfilteredWords?.let { suggestionBlacklist.filterBlacklistedSuggestions(it) }
             ?: SuggestedWords.getEmptyInstance()
-        // TapSwipe: after a split, a join, or a rejoin, the other reading goes first in the strip.
-        val chip = inputLogic.tapSwipeAlternativeChip()
-        val words = if (chip == null) filtered else SuggestedWords(
+        // TapSwipe: after a commit, the word's other readings go first in the strip.
+        val chips = inputLogic.tapSwipeAlternativeChips()
+        val words = if (chips.isEmpty()) filtered else SuggestedWords(
             ArrayList<SuggestedWordInfo>().apply {
-                add(chip)
-                addAll(filtered.mSuggestedWordInfoList.filter { it.mWord != chip.mWord })
+                addAll(chips)
+                addAll(filtered.mSuggestedWordInfoList.filter { w -> chips.none { it.mWord == w.mWord } })
             },
             null, null, false, false, false, filtered.mInputStyle, filtered.mSequenceNumber
         )
