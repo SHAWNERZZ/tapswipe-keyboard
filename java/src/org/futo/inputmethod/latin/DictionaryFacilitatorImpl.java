@@ -371,6 +371,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         if(DictionaryFacilitatorImpl.swipeDecoderDictionary == null) {
             DictionaryFacilitatorImpl.swipeDecoderDictionary = new SwipeDecoderDictionary(context, Locale.ENGLISH);
         }
+        installTapSwipePersonalSource();
 
         final HashMap<Locale, ArrayList<String>> existingDictionariesToCleanup = new HashMap<>();
         // TODO: Make subDictTypesToUse configurable by resource or a static final list.
@@ -807,6 +808,19 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     }
 
     @Override
+    public void unlearnPairFromUserHistory(final String prev, final String word) {
+        if (TextUtils.isEmpty(prev) || TextUtils.isEmpty(word)) return;
+        for (final DictionaryGroup group : mDictionaryGroups) {
+            final ExpandableBinaryDictionary d = group.getSubDict(Dictionary.TYPE_USER_HISTORY);
+            if (d == null) continue;
+            for (final String p : new String[] { prev, prev.toLowerCase() }) {
+                d.removeNgramEntryDynamically(new NgramContext(new NgramContext.WordInfo(p)), word);
+                d.removeNgramEntryDynamically(new NgramContext(new NgramContext.WordInfo(p)), word.toLowerCase());
+            }
+        }
+    }
+
+    @Override
     public void unlearnFromUserHistory(final String word,
             @Nonnull final NgramContext ngramContext, final long timeStampInSeconds,
             final int eventType) {
@@ -1114,6 +1128,48 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         }
 
         return result;
+    }
+
+    /** The learned history dictionary, read for TapSwipePersonal. */
+    private void installTapSwipePersonalSource() {
+        org.futo.inputmethod.latin.tapswipe.TapSwipePersonal.setSource(
+                new org.futo.inputmethod.latin.tapswipe.TapSwipePersonal.Source() {
+            @Override
+            public int wordCount(String word) {
+                int best = 0;
+                for (final DictionaryGroup group : mDictionaryGroups) {
+                    final org.futo.inputmethod.latin.makedict.WordProperty p = historyEntry(group, word);
+                    if (p != null && p.mProbabilityInfo != null && p.mProbabilityInfo.mCount > best) {
+                        best = p.mProbabilityInfo.mCount;
+                    }
+                }
+                return best;
+            }
+
+            @Override
+            public int pairCount(String prev, String word) {
+                int best = 0;
+                for (final DictionaryGroup group : mDictionaryGroups) {
+                    final org.futo.inputmethod.latin.makedict.WordProperty p = historyEntry(group, prev);
+                    if (p == null || p.mNgrams == null) continue;
+                    for (final org.futo.inputmethod.latin.makedict.NgramProperty n : p.mNgrams) {
+                        if (n.mTargetWord == null || n.mTargetWord.mProbabilityInfo == null) continue;
+                        if (!n.mTargetWord.mWord.equalsIgnoreCase(word)) continue;
+                        best = Math.max(best, n.mTargetWord.mProbabilityInfo.mCount);
+                    }
+                }
+                return best;
+            }
+        });
+    }
+
+    @Nullable
+    private static org.futo.inputmethod.latin.makedict.WordProperty historyEntry(
+            final DictionaryGroup group, final String word) {
+        final ExpandableBinaryDictionary d = group.getSubDict(Dictionary.TYPE_USER_HISTORY);
+        if (d == null) return null;
+        final org.futo.inputmethod.latin.makedict.WordProperty p = d.getWordPropertyForTapSwipe(word);
+        return p != null && p.isValid() ? p : null;
     }
 
     private boolean areBadWordsAllowed() {

@@ -103,6 +103,16 @@ object TapSwipeSegmenter {
          * as a tapped word (not a word, or a single letter that is not `a` or `I`).
          */
         fun tappedWord(word: String, context: List<String>): Float?
+
+        /** A bonus for how often the user types these words in this order. See TapSwipePersonal. */
+        fun personal(words: List<String>): Float = 0f
+
+        /**
+         * The cost of reading taps [from] until [to] as exactly their letters: how far they landed
+         * from the key centres. A whole-word decode already pays for this in its shape score; a
+         * tapped word must pay too, or a split gets a perfect shape for free.
+         */
+        fun tapCost(from: Int, to: Int): Float = 0f
     }
 
     /**
@@ -282,8 +292,10 @@ object TapSwipeSegmenter {
         // Fingers that were down at the same time are one word.
         for (k in 1 until pieces.size) if (!canCut(strokes, pieces[k].from)) return null
         val leadLetter = if (lead.firstOrNull()?.length == 1) LEAD_LETTER_COST else 0f
+        val tapCost = pieces.filter { it.tapped }.sumOf { scorer.tapCost(it.from, it.to).toDouble() }.toFloat()
         val total = pieces.sumOf { it.score.toDouble() }.toFloat() -
-            EXTRA_WORD_COST * (pieces.size - 1) - leadLetter
+            EXTRA_WORD_COST * (pieces.size - 1) - leadLetter - tapCost +
+            scorer.personal(pieces.map { it.text })
         return Reading(pieces, total)
     }
 

@@ -1,0 +1,79 @@
+package org.futo.inputmethod.latin.tapswipe
+
+import kotlin.math.ln
+
+/**
+ * How often this user types a word, or a pair of words, from the learned history dictionary. A
+ * bonus on top of the decoder's general frequency, so words you type often win close calls.
+ *
+ * The history keeps a use count per word and per word pair: up by one each time it is typed
+ * (dynamic_language_model_probability_utils.h; the level stays 0 in this dictionary format). The
+ * bonus grows with the logarithm of the count, so the first few uses count most, and it is full at
+ * [FULL_COUNT] uses.
+ *
+ * Added 2026-11-14: "because" typed with two thumbs lost to "beaches" by 0.15, and then to the
+ * split "be cage". The general model favored "because", but the shape cost cancelled it.
+ */
+object TapSwipePersonal {
+    interface Source {
+        /** How often [word] was typed, 0 when never. */
+        fun wordCount(word: String): Int
+
+        /** How often [word] was typed right after [prev], 0 when never. */
+        fun pairCount(prev: String, word: String): Int
+    }
+
+    @JvmStatic
+    @Volatile
+    var source: Source? = null
+
+    /** Bonus for a whole word at [FULL_COUNT] uses. Tuned 2026-11-14 on "because" and "another". */
+    @JvmField var WORD_WEIGHT = 6f
+
+    /** Bonus for a split whose word pairs have [FULL_COUNT] uses. */
+    @JvmField var PAIR_WEIGHT = 6f
+
+    /** Uses at which the bonus is full. */
+    @JvmField var FULL_COUNT = 20
+
+    /** 0 for never typed, 1 at [FULL_COUNT] uses or more. */
+    @JvmStatic
+    fun strength(count: Int): Float =
+        ln((count.coerceIn(0, FULL_COUNT) + 1).toFloat()) / ln((FULL_COUNT + 1).toFloat())
+
+    private fun forms(word: String): List<String> {
+        val lower = word.lowercase()
+        val cap = lower.replaceFirstChar { it.uppercaseChar() }
+        return listOf(word, lower, cap).distinct()
+    }
+
+    @JvmStatic
+    fun wordCount(word: String): Int {
+        val s = source ?: return 0
+        return try { forms(word).maxOf { s.wordCount(it) } } catch (t: Throwable) { 0 }
+    }
+
+    @JvmStatic
+    fun pairCount(prev: String, word: String): Int {
+        val s = source ?: return 0
+        return try { forms(prev).maxOf { p -> s.pairCount(p, word) } } catch (t: Throwable) { 0 }
+    }
+
+    /** Bonus for one word, for choosing among the decoder's candidates. */
+    @JvmStatic
+    fun wordBonus(word: String): Float = WORD_WEIGHT * strength(wordCount(word))
+
+    /**
+     * Bonus for a reading of a stroke list. One word: how often you type that word. Several words:
+     * how often you type them in that order, the mean over each pair. A split's own words do not
+     * count one by one: "be" is common, but "be cage" is not something you type.
+     */
+    @JvmStatic
+    fun readingBonus(words: List<String>): Float {
+        if (words.isEmpty()) return 0f
+        if (words.size == 1) return wordBonus(words[0])
+        var sum = 0f
+        for (i in 1 until words.size) sum += strength(pairCount(words[i - 1], words[i]))
+        return PAIR_WEIGHT * sum / (words.size - 1)
+    }
+}

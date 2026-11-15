@@ -1647,11 +1647,27 @@ public final class InputLogic {
         final String expected = offer.shown + offer.separator;
         final CharSequence before = mConnection.getTextBeforeCursor(expected.length(), 0);
         if (before == null || !TextUtils.equals(before, expected)) return false;
+        // The context before the words being replaced, for learning the picked word.
+        final String[] shownWords = offer.shown.split(" ");
+        final NgramContext contextBefore = mConnection.getNgramContextFromNthPreviousWord(
+                settingsValues.mSpacingAndPunctuations, shownWords.length + 1);
         mConnection.beginBatchEdit();
         mConnection.deleteTextBeforeCursor(expected.length());
         mConnection.commitText(picked.mWord + offer.separator, 1);
         mConnection.endBatchEdit();
-        if (!offer.shown.contains(" ")) unlearnWord(offer.shown, settingsValues, Constants.EVENT_REVERT);
+        if (shownWords.length == 1) {
+            unlearnWord(offer.shown, settingsValues, Constants.EVENT_REVERT);
+        } else {
+            // A split the user took back: forget its word pairs, so they stop earning a personal
+            // bonus (TapSwipePersonal). The words themselves may be fine elsewhere.
+            for (int i = 1; i < shownWords.length; i++) {
+                mDictionaryFacilitator.unlearnPairFromUserHistory(shownWords[i - 1], shownWords[i]);
+            }
+        }
+        // The picked word is what the user meant: count it, so it wins next time.
+        if (!picked.mWord.contains(" ")) {
+            performAdditionToUserHistoryDictionary(settingsValues, picked.mWord, contextBefore, 1);
+        }
         mTapSwipeGraceRecord = null;
         mAutoSpaceWrittenAt = 0;
         org.futo.inputmethod.latin.tapswipe.TypingTestEvents.alternativePicked(offer.shown, picked.mWord);

@@ -289,4 +289,25 @@ class TapSwipeSegmenterTest {
             emptyList(), fake)
         assertTrue(r == null || !r.best.isSplit)
     }
+
+    @Test fun aWordYouTypeOftenBeatsASplitYouNeverType() {
+        // "because" typed with two thumbs: "be" + "cage" reads 3.6 better on shape and language.
+        val strokes = listOf(tap('b'), tap('e'), swipe())
+        val base = Fake(mapOf("0-3" to ("because" to 10.4f), "2-3" to ("cage" to 10.8f)), mapOf("be" to 6.1f))
+        assertEquals(listOf("be", "cage"), words(strokes, base))
+        val personal = object : TapSwipeSegmenter.Scorer by base {
+            override fun personal(words: List<String>): Float = if (words == listOf("because")) 6f else 0f
+        }
+        assertEquals(listOf("because"), TapSwipeSegmenter.segment(strokes, emptyList(), personal)!!.best.words)
+    }
+
+    @Test fun sloppyTapsMakeATappedWordCostMore() {
+        val strokes = listOf(tap('b'), tap('e'), swipe())
+        val base = Fake(mapOf("0-3" to ("because" to 12f), "2-3" to ("cage" to 10.8f)), mapOf("be" to 6.1f))
+        val sloppy = object : TapSwipeSegmenter.Scorer by base {
+            override fun tapCost(from: Int, to: Int): Float = 1.5f * (to - from)
+        }
+        assertEquals(listOf("be", "cage"), words(strokes, base))
+        assertEquals(listOf("because"), TapSwipeSegmenter.segment(strokes, emptyList(), sloppy)!!.best.words)
+    }
 }

@@ -305,3 +305,23 @@ overlapped, which is a stronger and exact signal.
 
 Also: the auto space now waits until the decode of every stroke has been written. Before, a tapped
 first letter counted as "on screen", and a slow decode let the space commit just that letter.
+
+## 2026-11-14. Personal history bonus in ranking and in the split decision
+
+Decision: words you type often win close calls. A bonus from the learned history's use count
+(6 points at 20 uses, logarithmic, so the first uses count most) is added to each decoder
+candidate, and to each reading the segmenter compares. A split earns a bonus only for its word
+pairs, not its words: "be" is common, "be cage" is not something you type. Tapped pieces of a split
+now pay for how far each tap landed from its key, as a whole-word decode already does. Picking a
+chip after a split forgets the split's word pairs and counts the picked word.
+
+Why: "because" typed with two thumbs lost to "beaches" by 0.15 and then to "be cage". The general
+language model favored "because" by 6.6, but the shape cost of the thumb order cancelled it. With
+about 9 uses in the history, both of the user's failed attempts read "because".
+
+Rejected: weight 8. Wrong words committed earlier got learned and tipped close calls ("good" ->
+"God" once the emulator had committed "God"). Rejected: applying the bonus only to the decoder's
+top word. "because" was second, so it would never get the bonus.
+
+Known limit: a word deleted with backspace is not unlearned (FUTO's choice in
+unlearnFromUserHistory), so mistakes you delete still count once.

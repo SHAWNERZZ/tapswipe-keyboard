@@ -326,6 +326,20 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     /**
      * Dynamically remove the unigram entry from the dictionary.
      */
+    /** Removes the n-gram [ngramContext] + [word], asynchronously, like the unigram removal. */
+    public void removeNgramEntryDynamically(final NgramContext ngramContext, final String word) {
+        reloadDictionaryIfRequired();
+        asyncExecuteTaskWithWriteLock(new Runnable() {
+            @Override
+            public void run() {
+                final BinaryDictionary binaryDictionary = getBinaryDictionary();
+                if (binaryDictionary == null) return;
+                runGCIfRequiredLocked(true /* mindsBlockByGC */);
+                binaryDictionary.removeNgramEntry(ngramContext, word);
+            }
+        });
+    }
+
     public void removeUnigramEntryDynamically(final String word) {
         reloadDictionaryIfRequired();
         asyncExecuteTaskWithWriteLock(new Runnable() {
@@ -528,6 +542,30 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
     protected boolean isInDictionaryLocked(final String word) {
         if (mBinaryDictionary == null) return false;
         return mBinaryDictionary.isInDictionary(word);
+    }
+
+    /**
+     * The word's entry, with its history level and the words typed after it, or null. For
+     * TapSwipePersonal. Read under the read lock, like the other lookups.
+     */
+    @Nullable
+    public org.futo.inputmethod.latin.makedict.WordProperty getWordPropertyForTapSwipe(final String word) {
+        boolean lockAcquired = false;
+        try {
+            lockAcquired = mLock.readLock().tryLock(
+                    TIMEOUT_FOR_READ_OPS_IN_MILLISECONDS, TimeUnit.MILLISECONDS);
+            if (lockAcquired) {
+                if (mBinaryDictionary == null) return null;
+                return mBinaryDictionary.getWordProperty(word, false);
+            }
+        } catch (final InterruptedException e) {
+            Log.e(TAG, "Interrupted tryLock() in getWordPropertyForTapSwipe().", e);
+        } finally {
+            if (lockAcquired) {
+                mLock.readLock().unlock();
+            }
+        }
+        return null;
     }
 
     @Override

@@ -13,6 +13,9 @@ drop a task. Date each Done entry.
   on the short-swipe list (off: 5/14), one wrong ("today" swiped as two
   separate strokes -> "to say"), none of the user's old wrong splits in
   replay.
+- Phone test of the personal bonus: "because" and "another" in real use.
+  Possible follow-up: unlearn a word deleted right after its auto space
+  (today a deleted mistake still counts once).
 - Ask the user: push `dev` and release v0.9.1? Not pushed: short-swipe
   split (now off by default), the split capital fix ("Also, did you"),
   correction chips.
@@ -65,6 +68,10 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-11-14. Personal history bonus: words you type often win close
+  calls and beat splits you never type ("because", "another"). Tapped
+  split pieces pay for sloppy taps. Chip picks teach the history.
 
 - 2026-11-14. Two-thumb gestures: a finger that does not move is a tap
   with its letter; no split inside one gesture ("its" no longer gives

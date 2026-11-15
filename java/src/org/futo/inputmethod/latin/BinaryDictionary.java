@@ -506,6 +506,20 @@ public final class BinaryDictionary extends Dictionary {
         return true;
     }
 
+    /** Removes the n-gram [ngramContext] + [word]. For TapSwipe: a split the user took back. */
+    public boolean removeNgramEntry(final NgramContext ngramContext, final String word) {
+        if (!ngramContext.isValid() || TextUtils.isEmpty(word)) return false;
+        final int[][] prevWordCodePointArrays = new int[ngramContext.getPrevWordCount()][];
+        final boolean[] isBeginningOfSentenceArray = new boolean[ngramContext.getPrevWordCount()];
+        ngramContext.outputToArray(prevWordCodePointArrays, isBeginningOfSentenceArray);
+        if (!removeNgramEntryNative(mNativeDict, prevWordCodePointArrays, isBeginningOfSentenceArray,
+                StringUtils.toCodePointArray(word))) {
+            return false;
+        }
+        mHasUpdated = true;
+        return true;
+    }
+
     // Add an n-gram entry to the binary dictionary with timestamp in native code.
     public boolean addNgramEntry(final NgramContext ngramContext, final String word,
             final int probability, final int timestamp) {

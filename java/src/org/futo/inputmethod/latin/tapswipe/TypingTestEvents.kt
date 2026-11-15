@@ -166,6 +166,13 @@ object TypingTestEvents {
             .put("ms", ms))
     }
 
+    /** Personal history bonuses for the decoder's candidates. See TapSwipePersonal. */
+    @JvmStatic
+    fun personal(words: List<String>, bonus: List<Float>) = ifActive {
+        TypingTestRecorder.emit(TypingTestRecorder.event("personal")
+            .putStrings("words", words).putFloats("bonus", bonus.toFloatArray()))
+    }
+
     /** A tapped word's language score, raw, for calibrating the segmenter. */
     @JvmStatic
     fun tappedWordScore(word: String, context: String, score: Float, lm: Float, found: Boolean) = ifActive {

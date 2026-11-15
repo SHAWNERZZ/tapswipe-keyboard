@@ -19,6 +19,7 @@ import org.futo.inputmethod.latin.common.ComposedData
 import org.futo.inputmethod.latin.common.InputPointers
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTouchModel
 import org.futo.inputmethod.latin.tapswipe.TapSwipeDecodeInput
+import org.futo.inputmethod.latin.tapswipe.TapSwipePersonal
 import org.futo.inputmethod.latin.tapswipe.TapSwipeSegmenter
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.settings.SettingsValues
@@ -50,6 +51,12 @@ private const val ALTERNATIVE_BAND = 8f
 
 /** How far below the least likely prediction an unexpected common short word scores. */
 private const val UNEXPECTED_TAPPED_WORD = 1f
+
+/**
+ * Cost per tap of reading it as exactly its letter, times its squared distance from the key centre
+ * in key sizes. A tap on the edge of its key costs 1. See TapSwipeSegmenter.Scorer.tapCost.
+ */
+private const val TAP_MISS_COST = 4f
 
 @Serializable
 data class Input(
@@ -1169,8 +1176,26 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
                     else decoder.recognize(left.toTypedArray(), right.toTypedArray(), topK = 4,
                         beamWidth = BeamValues.highBeam, trieWeights = trieWeights)
                 } ?: return null
-                val top = r.maxByOrNull { it.score } ?: return null
+                // Your own words win close calls, but the score stays the decoder's: the reading's
+                // personal bonus is added once, by the segmenter, for the reading as a whole.
+                val top = r.maxByOrNull { it.score + TapSwipePersonal.wordBonus(it.word) } ?: return null
                 return top.word to top.score
+            }
+
+            override fun personal(words: List<String>): Float = TapSwipePersonal.readingBonus(words)
+
+            override fun tapCost(from: Int, to: Int): Float {
+                val half = normalizedKeyHalfExtent() ?: return 0f
+                var cost = 0f
+                for (i in from until to) {
+                    val s = strokes[i]
+                    if (s.isSwipe || s.codePoint <= 0 || s.seg.x.isEmpty()) continue
+                    val c = normalizedKeyPosition(s.codePoint) ?: continue
+                    val dx = (s.seg.x[0] - c[0]) / (half[0] * 2f)
+                    val dy = (s.seg.y[0] - c[1]) / (half[1] * 2f)
+                    cost += TAP_MISS_COST * (dx * dx + dy * dy)
+                }
+                return cost
             }
 
             override fun tappedWord(word: String, context2: List<String>): Float? {
@@ -1335,8 +1360,16 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             results.map { it.word }, apostropheVisited)
         val penalties = timingPenalties.indices.map { timingPenalties[it] + apostrophePenalties[it] }
         // Keep the decoder's usual four candidates after re-ranking, so nothing downstream changes.
-        val order = (if (apostropheVisited) results.indices.sortedByDescending { results[it].score - penalties[it] }
+        // Words you type often win close calls (TapSwipePersonal). Only the order changes: scores
+        // stay the decoder's, and the segmenter adds the bonus to each reading itself.
+        val personal = if (useHighBeam) results.map { TapSwipePersonal.wordBonus(it.word) } else List(results.size) { 0f }
+        val order = (if (apostropheVisited || personal.any { it > 0f })
+            results.indices.sortedByDescending { results[it].score - penalties[it] + personal[it] }
             else timingOrder).take(4)
+        if (useHighBeam && personal.any { it > 0f }) {
+            org.futo.inputmethod.latin.tapswipe.TypingTestEvents.personal(
+                results.map { it.word }, personal)
+        }
 
         // Typing test / simulator only: the score breakdown, to study ranking.
         if (useHighBeam) {
@@ -1377,7 +1410,8 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
                 results.joinToString { "${it.word}(${it.score})" })
         }
 
-        return resultsToSuggestions(ranked, penalties.let { p -> order.map { p[it] } })
+        // The suggestion pipeline sorts by score, so the personal bonus must be in the score too.
+        return resultsToSuggestions(ranked, order.map { penalties[it] - personal[it] })
     }
 
     /**
