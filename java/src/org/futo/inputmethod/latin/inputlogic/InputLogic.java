@@ -1741,7 +1741,10 @@ public final class InputLogic {
             if (s.getKind() == TapSwipeSession.Kind.SWIPE) swipes++;
         }
         // Taps at an end, or two or more swipes (a short swipe at an end can be its own word).
-        return swipes > 0 && (swipes >= 2 || strokes.get(0).getKind() == TapSwipeSession.Kind.TAP
+        final boolean shortSwipes = DataStoreHelper.getSetting(
+                SwipeDecoderDictionaryKt.getTapSwipeShortSwipeSplitSetting());
+        return swipes > 0 && ((shortSwipes && swipes >= 2)
+                || strokes.get(0).getKind() == TapSwipeSession.Kind.TAP
                 || strokes.get(strokes.size() - 1).getKind() == TapSwipeSession.Kind.TAP);
     }
 

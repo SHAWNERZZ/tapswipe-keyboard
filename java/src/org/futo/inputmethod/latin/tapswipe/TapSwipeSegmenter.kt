@@ -110,13 +110,13 @@ object TapSwipeSegmenter {
         val leadTaps = first
         val trailTaps = n - 1 - last
         val swipes = strokes.count { it.isSwipe }
-        if (leadTaps == 0 && trailTaps == 0 && swipes < 2) return null
+        if (leadTaps == 0 && trailTaps == 0 && (swipes < 2 || !SHORT_SWIPE_WORDS)) return null
 
         val considered = ArrayList<Reading>()
         // A short swipe at either end may be a word of its own ("my" + "friend"), like a short
         // tapped word. Only with another swipe left for the middle.
-        val canSwipeLead = swipes >= 2 && strokes[0].isSwipe
-        val canSwipeTrail = swipes >= 2 && strokes[n - 1].isSwipe
+        val canSwipeLead = SHORT_SWIPE_WORDS && swipes >= 2 && strokes[0].isSwipe
+        val canSwipeTrail = SHORT_SWIPE_WORDS && swipes >= 2 && strokes[n - 1].isSwipe
         for (swipeLead in listOf(false, true)) {
             if (swipeLead && !canSwipeLead) continue
             for (swipeTrail in listOf(false, true)) {
@@ -274,6 +274,14 @@ object TapSwipeSegmenter {
             EXTRA_WORD_COST * (pieces.size - 1) - leadLetter
         return Reading(pieces, total)
     }
+
+    /**
+     * Whether a short swipe at either end may be a word of its own. Off by default (2026-11-14):
+     * in the user's real typing all 10 such splits were wrong ("its" -> "it as", "house" -> "you
+     * see"), because a two-thumb typist swipes one word as two strokes. The setting
+     * TapSwipeShortSwipeSplitSetting turns it on, for testing.
+     */
+    @JvmField @Volatile var SHORT_SWIPE_WORDS = false
 
     /**
      * A swipe at the end of a stroke list read as a word of its own: only when it reads as a short

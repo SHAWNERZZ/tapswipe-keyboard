@@ -273,3 +273,16 @@ and auto spaces.
 - Removing the space and reopening the word for more strokes in one
   tap (Kinetica). The user asked for the space alone.
 
+
+## 2026-11-14. Short-swipe split off by default, behind a setting
+
+Decision: a short swipe at either end of a quick burst is no longer read as a word of its own by
+default. The setting "Split short swipes too (experimental)" turns it on.
+
+Why: in the user's typing test (common-100) every such split was wrong: "its" became "it as",
+"house" became "you see", "want" became "was by". A two-thumb typist often swipes one word as two
+strokes, and a short piece nearly always reads as some short word.
+
+Rejected: a higher score threshold for the short piece. The wrong splits had margins of 3 to 8
+points, the right ones on the test list had similar margins, so no threshold separates them.
+Rejected: removing the code. The setting keeps it for typists who type short words this way.

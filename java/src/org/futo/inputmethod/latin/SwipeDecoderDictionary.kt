@@ -332,6 +332,10 @@ val TapSwipeAutoSplitSetting =
  * [TapSwipeAutoSpaceDelaySetting] after the last lift. See [org.futo.inputmethod.latin.tapswipe.TapSwipeAutoSpace].
  * Off by default. Work in progress.
  */
+/** Experimental: a short swipe at either end of a burst may be a word of its own. Off. */
+val TapSwipeShortSwipeSplitSetting =
+    SettingsKey(booleanPreferencesKey("tapswipe_short_swipe_split"), false)
+
 val TapSwipeAutoSpaceSetting =
     SettingsKey(booleanPreferencesKey("tapswipe_auto_space"), false)
 
@@ -1084,8 +1088,9 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         }
         // Nothing to judge: no swipe, or swipes at both ends with only one swipe in all (a short
         // swipe at an end can be its own word only when another swipe is left for the middle).
-        if (infos.none { it.isSwipe } ||
-            (infos.first().isSwipe && infos.last().isSwipe && infos.count { it.isSwipe } < 2)) {
+        TapSwipeSegmenter.SHORT_SWIPE_WORDS = DataStoreHelper.getSetting(TapSwipeShortSwipeSplitSetting)
+        if (infos.none { it.isSwipe } || (infos.first().isSwipe && infos.last().isSwipe &&
+                (infos.count { it.isSwipe } < 2 || !TapSwipeSegmenter.SHORT_SWIPE_WORDS))) {
             // Nothing to judge: one word. Recorded, so the finalizer knows not to wait.
             lastSegmentation = Segmentation(input.generation, strokes.size, listOf(whole.first),
                 listOf(intArrayOf(0, strokes.size)))
