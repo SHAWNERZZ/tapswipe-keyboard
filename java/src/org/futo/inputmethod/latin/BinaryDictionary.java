@@ -693,10 +693,21 @@ public final class BinaryDictionary extends Dictionary {
         closeInternalLocked();
     }
 
+    /**
+     * False for a dictionary opened only to be read, such as a copy of the learned history shown in
+     * settings. The swipe decoder never took tries from it, so closing it must not make the decoder
+     * rebuild them.
+     */
+    private boolean mFeedsSwipeDecoder = true;
+
+    public void setFeedsSwipeDecoder(final boolean feeds) {
+        mFeedsSwipeDecoder = feeds;
+    }
+
     private synchronized void closeInternalLocked() {
         synchronized (sTrieUsageLock) {
             if (mNativeDict != 0) {
-                DictionaryFacilitatorImpl.onAnyBinaryDictionaryClosed();
+                if (mFeedsSwipeDecoder) DictionaryFacilitatorImpl.onAnyBinaryDictionaryClosed();
                 closeNative(mNativeDict);
                 mNativeDict = 0;
             }

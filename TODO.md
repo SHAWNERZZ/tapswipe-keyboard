@@ -14,6 +14,8 @@ drop a task. Date each Done entry.
   separate strokes -> "to say"), none of the user's old wrong splits in
   replay.
 - Phone test of the personal bonus: "because" and "another" in real use.
+- Possible: forget or edit a learned word from the "Learned from your
+  typing" screen. Needs to go through the running keyboard.
 - Ask the user: push `dev` and release v0.9.1? Not pushed: short-swipe
   split (now off by default), the split capital fix ("Also, did you"),
   correction chips.
@@ -66,6 +68,10 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-11-16. "Learned from your typing" screen (Personal dictionary):
+  words and word pairs by use, search, and a flow of the words typed
+  before and after each word. Read-only for now.
 
 - 2026-11-15. A word deleted or swapped before the next word gives back
   one use (word and pair), on every delete path. Spaces and punctuation

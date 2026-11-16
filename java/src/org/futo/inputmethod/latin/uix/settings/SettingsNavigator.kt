@@ -170,6 +170,13 @@ fun SettingsNavigator(
             composable("pdict") {
                 PersonalDictionaryLanguageList()
             }
+            composable("learnedWords") {
+                org.futo.inputmethod.latin.uix.settings.pages.LearnedWordsScreen(navController)
+            }
+            composable("learnedWord/{word}") {
+                org.futo.inputmethod.latin.uix.settings.pages.LearnedWordScreen(navController,
+                    android.net.Uri.decode(it.arguments?.getString("word") ?: ""))
+            }
             composable("advancedparams") { AdvancedParametersScreen(navController) }
             composable("tapswipeGeometry") { TapSwipeGeometryScreen(navController) }
             composable("tapswipeTypingTest") { org.futo.inputmethod.latin.uix.settings.pages.TypingTestScreen(navController) }

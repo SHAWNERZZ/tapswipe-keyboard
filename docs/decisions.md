@@ -344,3 +344,20 @@ move. The check reads the text at the delete instead.
 
 Known: deleting only the last letters of a fresh word ("because" -> "becaus") also counts as
 deleting it.
+
+## 2026-11-16. "Learned from your typing" screen
+
+Decision: a read-only screen under Personal dictionary. Totals, then a bar list of words or word
+pairs by use count, with search. Tapping a word opens its flow: the words typed before it on the
+left, after it on the right, joined by bands as wide as their counts; tapping a side word opens it.
+Lists with the exact counts sit under the flow. The screen reads a copy of the history file, so it
+never touches the file the keyboard writes.
+
+Rejected: a word cloud. Size is hard to compare and it hides the counts. Rejected: editing from the
+screen in this first version. The keyboard holds the history in memory and writes it back when you
+leave a text box, so an edit made to the file from settings would be overwritten. It would have to
+go through the running keyboard.
+
+Found on the way: the keyboard saves the history 5 seconds after you leave a text box, not after
+you stop typing. And closing any dictionary made the swipe decoder rebuild its word lists, which
+crashed when the keyboard had not started yet; a read-only copy now skips that.

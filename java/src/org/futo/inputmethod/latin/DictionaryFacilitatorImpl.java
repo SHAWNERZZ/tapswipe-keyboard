@@ -103,7 +103,8 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
     private static boolean sTriesAreInvalid = false;
     public static void onAnyBinaryDictionaryClosed() {
         sTriesAreInvalid = true;
-        swipeDecoderDictionary.invalidateTries();
+        // Null when the keyboard has not started in this process (a settings screen alone).
+        if (swipeDecoderDictionary != null) swipeDecoderDictionary.invalidateTries();
     }
 
     @Override
