@@ -1385,6 +1385,9 @@ public final class InputLogic {
     public boolean isTapSwipeAutoSpaceWanted(final SettingsValues settingsValues) {
         if (!isTapSwipeMode()) return false;
         if (mAutoSpaceHeld) return false;
+        // Spaceless typing finds its own spaces. When it hands letters to this path, the cursor sits
+        // inside existing text to fix it, and a space after a pause would split the word.
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.getEnabled()) return false;
         if (!DataStoreHelper.getSetting(SwipeDecoderDictionaryKt.getTapSwipeAutoSpaceSetting())) return false;
         if (settingsValues == null || !settingsValues.shouldInsertSpacesAutomatically()) return false;
         // Tap-only mode: the user is typing like on a plain keyboard. No auto space at all.

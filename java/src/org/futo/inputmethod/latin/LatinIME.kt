@@ -758,7 +758,8 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             candidatesEnd
         )
 
-        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onUpdateSelection(candidatesStart)
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onUpdateSelection(
+            newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         latinIMELegacy.onUpdateSelection(
             oldSelStart,
             oldSelEnd,

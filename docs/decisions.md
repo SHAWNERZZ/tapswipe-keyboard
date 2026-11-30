@@ -462,3 +462,22 @@ letters yet.
 Found on the way: on the emulator a read takes about 250 ms, so reads queued up and the commit at
 the space took an old reading ("We should talk a"). Fixed by skipping reads that a newer group
 replaces, and by reading once more at commit when the last read missed strokes.
+
+## 2026-11-30. Spaceless typing: fixing text, and the space bar
+
+From the user's first phone test.
+
+- Cursor moves: when the cursor leaves the open words (the editor reports a selection that is not
+  the end of the composing text, allowing for late reports of earlier readings), the words are
+  committed as they read and the stretch ends. Before, the stretch stayed open and the next reading
+  replaced the word the user had moved into.
+- Fixing: while the cursor sits inside existing text (text after it on the line), letter keys go to
+  the keyboard's normal typing, so letters and words can be fixed one by one. Back at the end,
+  spaceless typing resumes. FUTO's TapSwipe auto space is off while spaceless typing is on: in a
+  fix it split words ("ta hink"). Rejected for now: a pause or slow-tap trigger for peck mode. The
+  user's stream tests have 1.3 to 1.6 s pauses inside sentences, so a pause rule would misfire;
+  asked the user.
+- Space bar with open words: a slide up commits them with no space; a tap commits them, then types
+  the space through the normal key path, so a double space still ends a sentence.
+- Speed readout: counts the open words' characters as each reading appears, and redraws the space
+  bar, instead of waiting for the commit.

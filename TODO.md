@@ -13,8 +13,12 @@ drop a task. Date each Done entry.
   typed as two strokes ("sit tying"), no learning from spaceless words
   (the personal history does not see them), no long-press on letter
   keys, no suggestion strip or correction chips for spaceless words, the
-  gesture trail is the plain blue trace, not FUTO's. Waiting on the
-  user's phone test.
+  gesture trail is the plain blue trace, not FUTO's. User's first
+  phone test (2026-11-30): "working remarkably well". Fixed the same
+  day: cursor moves (open words commit; with the cursor inside text,
+  letters type normally for fixing, FUTO's auto space off), swipe up on
+  the space bar commits with no space, live WPM on the space bar.
+  Open question: a slow-tap or pause trigger for peck mode as well?
 - **Spaceless: double letters.** A lexicon search over the strokes that
   reads two strokes on one key as a double letter, beside the decoder's
   candidates. A same-key rule alone broke "meeting ran" (2026-11-30).

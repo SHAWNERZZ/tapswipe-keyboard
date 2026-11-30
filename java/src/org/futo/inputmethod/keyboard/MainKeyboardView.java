@@ -781,6 +781,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         return true;
     }
 
+    /**
+     * Spaceless typing: types one key as if it were pressed, through the normal path, so the key's
+     * own behaviour (a double space ending a sentence) still applies.
+     */
+    public void typeKeyForSpaceless(final int code) {
+        if (mKeyboardActionListener == null) return;
+        mKeyboardActionListener.onPressKey(code, 0, true);
+        mKeyboardActionListener.onCodeInput(code, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false);
+        mKeyboardActionListener.onReleaseKey(code, false);
+    }
+
     /** Trail of raw touches during the stream test; null until that test first runs. */
     private org.futo.inputmethod.latin.tapswipe.CaptureInk mCaptureInk;
 

@@ -55,7 +55,7 @@ object TapSwipeSpaceless {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "TapSwipeSpaceless") }
 
     // ---- Gesture state, main thread ----
-    private enum class Mode { NONE, STREAM, DELETE, PASS }
+    private enum class Mode { NONE, STREAM, DELETE, SPACE, PASS }
     private var mode = Mode.NONE
     private class Path(val pointer: Int) {
         val xs = ArrayList<Float>(); val ys = ArrayList<Float>(); val ts = ArrayList<Long>()
@@ -73,6 +73,16 @@ object TapSwipeSpaceless {
     private var capitalize = false
     private var contextWords: List<String> = emptyList()
     @Volatile private var generation = 0
+    /** Lengths of recent readings: the editor reports selections late, for an older reading. */
+    private val recentLengths = ArrayDeque<Int>()
+    /** The cursor is inside existing text: letters type normally, for fixing words. */
+    private var editing = false
+    private var spaceStartY = 0f
+    private var spaceKeyHeight = 0
+    private var viewRef: WeakReference<MainKeyboardView>? = null
+    private var showWpm = false
+    /** Characters of the open stretch already counted for the speed readout. */
+    private var wpmCounted = 0
 
     // ---- Worker state ----
     private var scorer: TapSwipeStreamScorer? = null
@@ -90,6 +100,8 @@ object TapSwipeSpaceless {
         resetStretch()
         val on = try { DataStoreHelper.getSetting(TapSwipeSpacelessSetting) } catch (e: Exception) { false }
         enabled = on && info != null && plainText(info.inputType)
+        showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
+        editing = false
     }
 
     @JvmStatic
@@ -98,10 +110,28 @@ object TapSwipeSpaceless {
         resetStretch()
     }
 
-    /** The editor dropped the composing text: the user moved the cursor, or the app reset it. */
+    /**
+     * The cursor moved. If it left the open words (the user tapped back into the text), they are
+     * committed as they read, and the stretch ends. While the cursor sits inside existing text,
+     * letters type normally, so words can be fixed letter by letter; back at the end, spaceless
+     * typing resumes.
+     */
     @JvmStatic
-    fun onUpdateSelection(candidatesStart: Int) {
-        if (stretchOpen && shown.isNotEmpty() && candidatesStart < 0) resetStretch()
+    fun onUpdateSelection(newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        if (!enabled) return
+        if (stretchOpen && shown.isNotEmpty()) {
+            val ours = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd &&
+                (candidatesEnd - candidatesStart) in recentLengths
+            if (ours) return
+            val ic = ime()?.currentInputConnection
+            if (candidatesStart >= 0) ic?.finishComposingText()
+            countWpm(shown.length)
+            resetStretch()
+        }
+        if (!stretchOpen) {
+            val after = ime()?.currentInputConnection?.getTextAfterCursor(80, 0)?.toString() ?: ""
+            editing = newSelStart != newSelEnd || after.substringBefore('\n').isNotBlank()
+        }
     }
 
     private fun plainText(type: Int): Boolean {
@@ -121,13 +151,17 @@ object TapSwipeSpaceless {
     fun onTouch(view: MainKeyboardView, e: MotionEvent): Boolean {
         if (!enabled) return false
         val keyboard = view.keyboard ?: return false
+        viewRef = WeakReference(view)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val key = keyAt(view, keyboard, e.x, e.y)
                 val code = key?.code ?: 0
                 mode = when {
-                    isLetter(code) -> Mode.STREAM
+                    isLetter(code) && !editing -> Mode.STREAM
                     code == Constants.CODE_DELETE && stretchOpen -> Mode.DELETE
+                    // Open words and the space bar: a slide up commits them with no space, a tap
+                    // commits them and types the space.
+                    code == Constants.CODE_SPACE && stretchOpen -> Mode.SPACE
                     else -> {
                         // A key that types something ends the stretch first. Shift, the layout
                         // keys and delete (with no stretch) do not.
@@ -138,6 +172,7 @@ object TapSwipeSpaceless {
                 when (mode) {
                     Mode.STREAM -> { open.clear(); finished.clear(); track(e, e.actionIndex, true) }
                     Mode.DELETE -> popGroup()
+                    Mode.SPACE -> { spaceStartY = e.y; spaceKeyHeight = key?.height ?: 100 }
                     else -> {}
                 }
                 return mode != Mode.PASS
@@ -146,6 +181,15 @@ object TapSwipeSpaceless {
         return when (mode) {
             Mode.PASS -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; false }
             Mode.DELETE -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; true }
+            Mode.SPACE -> {
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    mode = Mode.NONE
+                    val up = spaceStartY - e.y > spaceKeyHeight * 0.4f
+                    commitStretch()
+                    if (!up) view.typeKeyForSpaceless(Constants.CODE_SPACE)
+                } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE
+                true
+            }
             Mode.STREAM -> { stream(view, keyboard, e); true }
             Mode.NONE -> false
         }
@@ -213,6 +257,7 @@ object TapSwipeSpaceless {
             if (end == Constants.CODE_SPACE && start in listOf('c'.code, 'v'.code, 'b'.code, 'n'.code)) {
                 commitStretch()
                 ime()?.currentInputConnection?.commitText(",", 1)
+                org.futo.inputmethod.keyboard.internal.WpmTracker.onCharsProduced(1)
                 return
             }
         }
@@ -256,6 +301,9 @@ object TapSwipeSpaceless {
         stretchT0 = t0
         groupCount = 0
         shown = ""
+        // A word the keyboard was composing (typed while fixing text) is finished first, or the
+        // first reading would replace it.
+        ime()?.currentInputConnection?.finishComposingText()
         val before = ime()?.currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
         val trimmed = before.trimEnd()
         capitalize = trimmed.isEmpty() || trimmed.last() in ".!?\n"
@@ -314,7 +362,23 @@ object TapSwipeSpaceless {
     private fun show(text: String) {
         val ic = ime()?.currentInputConnection ?: return
         shown = text
+        recentLengths.addLast(text.length)
+        while (recentLengths.size > 8) recentLengths.removeFirst()
         ic.setComposingText(text, 1)
+        countWpm(text.length)
+    }
+
+    /**
+     * The speed readout counts the stretch's characters as they appear, so it moves while a
+     * sentence is open instead of waiting for the commit. A reading that gets shorter takes nothing
+     * back.
+     */
+    private fun countWpm(length: Int) {
+        if (length > wpmCounted) {
+            org.futo.inputmethod.keyboard.internal.WpmTracker.onCharsProduced(length - wpmCounted)
+            wpmCounted = length
+            if (showWpm) viewRef?.get()?.invalidateAllKeys()
+        }
     }
 
     /** Commits the stretch as it reads with all its strokes, waiting briefly for the last read. */
@@ -334,6 +398,7 @@ object TapSwipeSpaceless {
         if (ic != null && text.isNotEmpty()) {
             ic.setComposingText(text, 1)
             ic.finishComposingText()
+            countWpm(text.length)
         } else ic?.finishComposingText()
         Log.d(TAG, "committed (gen $gen): $text")
         resetStretch()
@@ -341,6 +406,8 @@ object TapSwipeSpaceless {
 
     private fun resetStretch() {
         stretchOpen = false
+        wpmCounted = 0
+        recentLengths.clear()
         groupCount = 0
         nextGroup = 0
         shown = ""
