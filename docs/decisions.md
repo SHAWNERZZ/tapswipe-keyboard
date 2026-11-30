@@ -396,3 +396,29 @@ Planned: the decoder proposes words for each run, and one scorer judges every re
 way: each stroke's fit to the letters given to it (tap distance to its key, swipe path against its
 letters, letters across two thumbs kept in time order) plus the language model. Rejected: tune
 more constants on top of the decoder's score. They would not carry over to other words.
+
+## 2026-11-29. Stream lab tuning: from 85% to 96% of words
+
+On the user's first stream test, 128 words. Each step, kept or dropped:
+
+- Kept: join each thumb's strokes in a run into one path, taps included (the user's idea). Same
+  accuracy, 2.4 times faster: the decoder's cost grows with the number of segments.
+- Kept: two contexts per unit. Most decoder calls repeated one run with a different previous
+  word. 2.5 times faster, one word lost then, none lost with the later settings.
+- Fixed: the score of a tapped word. The decoder's score is about shape + 0.89 x language + 3.56
+  x letters (fitted on every candidate). The tapped-word score took its weights from the decoder's
+  Scoring (alpha 0, beta 0.99) and its language score from `lmScore`, which `predictNext` leaves
+  at 0. Today's keyboard has the same bug (TODO.md).
+- Kept: word cost 8, language weight 1.5. With the fix, the cost per word sets the split rate:
+  2 gave 110, 5 gave 118, 8 gave 121, 11 gave 122, 14 gave 119. Weight 1.5 with cost 8 gave 123; 2
+  broke short words.
+- Kept: a run of taps types one letter per tap. The decoder read a lone tap on s as "as".
+- Kept: context carried across sentences. Fixed "today" (the first word had no language score).
+- Kept, neutral here: a cost of 4 for words the language model does not know ("ting", "stoat").
+- Dropped: a penalty for capitalized words (no change once the rest was in), the timing re-rank
+  with 8 candidates (fixed "today", broke "at"), joined candidates from two pieces ("split" +
+  "ting"; made "something", 4 times slower), decoding tap runs both joined and apart (2 words
+  worse, 3 times slower).
+
+Risk: every setting was chosen on one recording. A second stream test with new sentences is the
+check before any of this goes into the keyboard.

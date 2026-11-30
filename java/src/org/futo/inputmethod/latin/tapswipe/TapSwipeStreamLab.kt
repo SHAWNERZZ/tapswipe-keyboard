@@ -20,6 +20,9 @@ import java.io.File
  * 2. With the keyboard open on any field, it sends the broadcast [ACTION].
  * 3. This writes `files/stream-lab/out.json`, then `done`.
  *
+ * Defaults are the best settings on the user's first stream test (2026-11-29): 123 of 128 words,
+ * about 165 ms per new group on the emulator. Each `tune` key turns one experiment on or off.
+ *
  * Input: `{"tune": {...}, "attempts": [{"id", "text", "chunks": [{"punct", "strokes": [{"swipe",
  * "code", "right", "group", "down", "p": [[x, y, t], ...]}]}]}]}`. Points are keyboard view pixels,
  * times in milliseconds. A chunk is the strokes between two hard edges (space, comma, period,
@@ -65,15 +68,61 @@ object TapSwipeStreamLab {
             TapSwipeStreamSearch.SKIP_TAP_COST = t.optDouble("skipTapCost", TapSwipeStreamSearch.SKIP_TAP_COST.toDouble()).toFloat()
             TapSwipeStreamSearch.BEAM = t.optInt("beam", TapSwipeStreamSearch.BEAM)
             TapSwipeStreamSearch.MAX_UNITS = t.optInt("maxUnits", TapSwipeStreamSearch.MAX_UNITS)
+            TapSwipeStreamSearch.CONTEXT_WORDS = t.optInt("contextWords", TapSwipeStreamSearch.CONTEXT_WORDS)
+            TapSwipeStreamSearch.CONTEXTS_PER_UNIT = t.optInt("contexts", TapSwipeStreamSearch.CONTEXTS_PER_UNIT)
+        }
+        val tune = input.optJSONObject("tune") ?: JSONObject()
+        // Experiments. joinStreams: each thumb's strokes in a run become one continuous path, taps
+        // included. lmWeight: the language part of the score, times this. exactTaps: also read a
+        // run of taps as exactly its letters.
+        val joinStreams = tune.optBoolean("joinStreams", true)
+        // Also decode runs that hold taps with the strokes kept apart, and keep both candidate lists.
+        val bothWays = tune.optBoolean("bothWays", false)
+        val lmWeight = tune.optDouble("lmWeight", 1.5).toFloat()
+        val exactTaps = tune.optBoolean("exactTaps", true)
+        // A capitalized word that is not "I" is a name: rarely meant in the middle of typing.
+        val properCost = tune.optDouble("properCost", 0.0).toFloat()
+        // Two-thumb runs: ask for more candidates and re-rank them by the order the thumbs hit the
+        // letters, as the keyboard's main decode does (TapSwipeTimingOrder).
+        val timing = tune.optBoolean("timing", false)
+        // Keep the words of earlier sentences as context, as in real typing.
+        val carryContext = tune.optBoolean("carryContext", true)
+        // A run of taps types one letter per tap. The decoder reads a lone tap on s as "as".
+        val tapLetters = tune.optBoolean("tapLetters", true)
+        // Words the language model does not know ("ting", "stoat") cost this much.
+        val oovCost = tune.optDouble("oovCost", 4.0).toFloat()
+        // Two neighbouring pieces that join into a known word ("split" + "ting") also offer the
+        // joined word: the pieces' shape, the joined word's language score.
+        val compounds = tune.optBoolean("compounds", false)
+        val known = if (oovCost > 0f || compounds) vocabulary(dict.context) else emptySet()
+        fun isKnown(w: String) = w.lowercase() in known
+        val geometry = SwipeDecoderDictionary.timingGeometry()
+        val carried = ArrayList<String>()
+        val probe = SwipeDecoder.SwipeSeg(floatArrayOf(0.1f, 0.5f), floatArrayOf(0.3f, 0.3f), floatArrayOf(0f, 100f))
+        if (dict.labRecognize(arrayOf(probe), emptyArray(), emptyList()).isNullOrEmpty()) {
+            error("NOT_READY: the decoder has no word lists yet; swipe once on the keyboard and retry")
         }
         val scoring = dict.labScoring()
+        // The decoder's score is about shape + A * language + B * letters. Its Scoring fields do not
+        // give A and B on that scale (alpha read 0), so they are set here and checked by a fit over
+        // every candidate the run sees.
+        val tapLm = tune.optDouble("tapLm", 0.82).toFloat()
+        val tapLen = tune.optDouble("tapLen", 3.5).toFloat()
+        val fit = DoubleArray(5) // sums of lm*lm, lm*len, len*len, lm*y, len*y, with y = score - ctc
+        /** Shape and language parts of each candidate, for the diagnosis. */
+        val parts = HashMap<String, String>()
+        fun joined(segs: List<SwipeDecoder.SwipeSeg>): List<SwipeDecoder.SwipeSeg> =
+            if (!joinStreams || segs.size < 2) segs else listOf(SwipeDecoder.SwipeSeg(
+                segs.flatMap { it.x.toList() }.toFloatArray(),
+                segs.flatMap { it.y.toList() }.toFloatArray(),
+                segs.flatMap { it.t.toList() }.toFloatArray()))
         val half = SwipeDecoderDictionary.normalizedKeyHalfExtent() ?: floatArrayOf(0.05f, 0.05f)
         val attempts = input.getJSONArray("attempts")
         val outAttempts = JSONArray()
         for (a in 0 until attempts.length()) {
             val att = attempts.getJSONObject(a)
             val chunks = att.getJSONArray("chunks")
-            val context = ArrayList<String>()
+            val context = if (carryContext) carried else ArrayList()
             val outChunks = JSONArray()
             for (c in 0 until chunks.length()) {
                 val ch = chunks.getJSONObject(c)
@@ -93,6 +142,8 @@ object TapSwipeStreamLab {
                 var calls = 0
                 var decodeMs = 0.0
                 val cache = HashMap<String, List<Pair<String, Float>>>()
+                /** Each candidate's score without its language part. */
+                val shapes = HashMap<String, Float>()
                 val predictions = HashMap<List<String>, List<SwipeDecoder.Result>>()
                 val scorer = object : TapSwipeStreamSearch.Scorer {
                     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
@@ -104,16 +155,49 @@ object TapSwipeStreamLab {
                             val right = part.filter { it.right }.map { it.seg }.toMutableList()
                             if (left.isEmpty()) { left.addAll(right); right.clear() }
                             calls++
-                            dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context)
-                                ?.forEach { out.add(it.word to it.score) }
-                            if (part.none { it.swipe }) {
+                            val twoThumbs = timing && right.isNotEmpty()
+                            val raw0 = dict.labRecognize(joined(left).toTypedArray(), joined(right).toTypedArray(),
+                                context, if (twoThumbs) 8 else 4)
+                            val raw = if (bothWays && joinStreams && (left.size > 1 || right.size > 1) && part.any { !it.swipe }) {
+                                calls++
+                                val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, if (twoThumbs) 8 else 4)
+                                (raw0.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
+                            } else raw0
+                            val timingPenalty = if (twoThumbs && raw != null && raw.size > 1) {
+                                val tm = part.map { st ->
+                                    val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
+                                    if (!st.swipe) TapSwipeTimingOrder.Timing(true, st.code, st.right, stt[0], stt[0])
+                                    else TapSwipeTimingOrder.Timing(false, 0, st.right, stt.first(), stt.last(),
+                                        startKeys = SwipeDecoderDictionary.nearLetters(sx.first(), sy.first()),
+                                        endKeys = SwipeDecoderDictionary.nearLetters(sx.last(), sy.last()),
+                                        xs = sx, ys = sy, ts = stt)
+                                }
+                                TapSwipeTimingOrder.rerank(raw.map { it.word }, raw.map { it.score }, tm, geometry).second
+                            } else null
+                            val tapsOnly = part.none { it.swipe }
+                            raw?.forEachIndexed { ri, it ->
+                                if (tapLetters && tapsOnly && it.word.count { ch -> ch != '\'' } != part.size) return@forEachIndexed
+                                    val y = (it.score - it.ctcScore).toDouble(); val l = it.lmScore.toDouble()
+                                    val n = it.word.length.toDouble()
+                                    fit[0] += l * l; fit[1] += l * n; fit[2] += n * n; fit[3] += l * y; fit[4] += n * y
+                                    val proper = it.word.firstOrNull()?.isUpperCase() == true && it.word != "I"
+                                    val shape = it.score - tapLm * it.lmScore - (timingPenalty?.getOrNull(ri) ?: 0f) -
+                                        (if (proper) properCost else 0f) - (if (oovCost > 0f && !isKnown(it.word)) oovCost else 0f)
+                                    val sc = shape + tapLm * lmWeight * it.lmScore
+                                    shapes["$from:$to:${context.joinToString(" ")}:${it.word}"] = shape
+                                    out.add(it.word to sc)
+                                    parts["$from:$to:${context.joinToString(" ")}:${it.word}"] =
+                                        "ctc %.1f lm %.1f".format(it.ctcScore, it.lmScore)
+                                }
+                            if (exactTaps && part.none { it.swipe }) {
                                 // Taps typed exactly: the language model's view of the word, as the
                                 // segmenter scores a tapped word, less what off-centre taps cost.
                                 val w = part.map { it.letter }.joinToString("")
                                 val list = predictions.getOrPut(context) { dict.labPredict(context) }
                                 val hit = list.firstOrNull { it.word.equals(w, ignoreCase = true) }
-                                val lm = hit?.lmScore ?: if (w in TapSwipeSegmenter.COMMON_SHORT_WORDS ||
-                                    w in TapSwipeSegmenter.ONE_LETTER_WORDS) (list.minOfOrNull { it.lmScore } ?: 0f) - 1f else null
+                                // predictNext puts the language score in `score`; its lmScore is 0.
+                                val lm = hit?.score ?: if (w in TapSwipeSegmenter.COMMON_SHORT_WORDS ||
+                                    w in TapSwipeSegmenter.ONE_LETTER_WORDS) (list.minOfOrNull { it.score } ?: 0f) - 1f else null
                                 if (lm != null) {
                                     var miss = 0f
                                     for (s in part) {
@@ -122,10 +206,33 @@ object TapSwipeStreamLab {
                                         val dy = (s.seg.y[0] - k[1]) / (half[1] * 2f)
                                         miss += 4f * (dx * dx + dy * dy)
                                     }
-                                    out.add(w to scoring.alpha * lm + scoring.beta * w.length - miss)
+                                    out.add(w to tapLm * lmWeight * lm + tapLen * w.length - miss)
+                                    shapes["$from:$to:${context.joinToString(" ")}:$w"] = tapLen * w.length - miss
+                                    parts["$from:$to:${context.joinToString(" ")}:$w"] =
+                                        "exact, lm %.1f%s miss %.1f [p: s %.1f c %.1f l %.1f]".format(lm,
+                                            if (hit == null) " (not predicted)" else "", miss,
+                                            hit?.score ?: 0f, hit?.ctcScore ?: 0f, hit?.lmScore ?: 0f)
                                 }
                             }
                             decodeMs += (System.nanoTime() - started) / 1e6
+                            if (compounds && to - from >= 2) {
+                                val ck = context.joinToString(" ")
+                                for (m in from + 1 until to) {
+                                    val lw = words(from, m, context).firstOrNull()?.first ?: continue
+                                    val ctxR = (context + lw).takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+                                    val rw = words(m, to, ctxR).firstOrNull()?.first ?: continue
+                                    val joinedWord = (lw + rw).lowercase()
+                                    if (!isKnown(joinedWord) || out.any { it.first.equals(joinedWord, true) }) continue
+                                    val shL = shapes["$from:$m:$ck:$lw"] ?: continue
+                                    val shR = shapes["$m:$to:${ctxR.joinToString(" ")}:$rw"] ?: continue
+                                    val list = predictions.getOrPut(context) { dict.labPredict(context) }
+                                    val lm = list.firstOrNull { it.word.equals(joinedWord, true) }?.score
+                                        ?: ((list.minOfOrNull { it.score } ?: 0f) - 1f)
+                                    shapes["$from:$to:$ck:$joinedWord"] = shL + shR
+                                    out.add(joinedWord to shL + shR + tapLm * lmWeight * lm)
+                                    parts["$from:$to:$ck:$joinedWord"] = "compound $lw+$rw, lm %.1f".format(lm)
+                                }
+                            }
                             out.sortedByDescending { it.second }.distinctBy { it.first.lowercase() }
                         }
                 }
@@ -159,11 +266,19 @@ object TapSwipeStreamLab {
                         if (to - from > TapSwipeStreamSearch.MAX_UNITS) continue
                         val split = (k until k + m).sumOf { pieceScore(it).toDouble() } -
                             TapSwipeStreamSearch.WORD_COST * (m - 1)
-                        val joined = scorer.words(from, to, ctxAt(k)).take(3)
+                        val joinedTop = scorer.words(from, to, ctxAt(k)).take(3)
+                        val pieceParts = (k until k + m).map { q ->
+                            val sp = top.spans[q]
+                            "${top.words[q]}: " + (parts["${sp[0]}:${sp[1]}:${ctxAt(q).joinToString(" ")}:${top.words[q]}"] ?: "?")
+                        }
+                        val joinParts = joinedTop.firstOrNull()?.let {
+                            parts["$from:$to:${ctxAt(k).joinToString(" ")}:${it.first}"] } ?: ""
                         joins.put(JSONObject()
+                            .put("pieces", JSONArray(pieceParts))
+                            .put("joinedParts", joinParts)
                             .put("split", top.words.subList(k, k + m).joinToString(" ") { it.ifEmpty { "_" } })
                             .put("splitScore", split)
-                            .put("joined", JSONArray(joined.map { "${it.first} ${"%.1f".format(it.second)}" })))
+                            .put("joined", JSONArray(joinedTop.map { "${it.first} ${"%.1f".format(it.second)}" })))
                     }
                 }
                 top?.words?.filter { it.isNotEmpty() }?.let { context.addAll(it) }
@@ -184,7 +299,25 @@ object TapSwipeStreamLab {
         return JSONObject().put("attempts", outAttempts).put("tune", JSONObject()
             .put("wordCost", TapSwipeStreamSearch.WORD_COST.toDouble())
             .put("skipTapCost", TapSwipeStreamSearch.SKIP_TAP_COST.toDouble())
-            .put("beam", TapSwipeStreamSearch.BEAM).put("maxUnits", TapSwipeStreamSearch.MAX_UNITS))
+            .put("beam", TapSwipeStreamSearch.BEAM).put("maxUnits", TapSwipeStreamSearch.MAX_UNITS)
+            .put("contextWords", TapSwipeStreamSearch.CONTEXT_WORDS).put("contexts", TapSwipeStreamSearch.CONTEXTS_PER_UNIT)
+            .put("joinStreams", joinStreams).put("lmWeight", lmWeight.toDouble()).put("exactTaps", exactTaps)
+            .put("timing", timing).put("tapLetters", tapLetters)
+            .put("bothWays", bothWays).put("oovCost", oovCost.toDouble()).put("compounds", compounds).put("carryContext", carryContext)
+            .put("properCost", properCost.toDouble()).put("tapLm", tapLm.toDouble()).put("tapLen", tapLen.toDouble())
+            .put("fitLm", (fit[3] * fit[2] - fit[4] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
+            .put("fitLen", (fit[4] * fit[0] - fit[3] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
+            .put("scoring", "a=${scoring.alpha} b=${scoring.beta} g=${scoring.gamma} l=${scoring.lambda}"))
+    }
+
+    private var vocab: Set<String>? = null
+
+    /** The language model's words, from the swipe model assets. */
+    private fun vocabulary(c: Context): Set<String> = vocab ?: run {
+        val v = c.assets.open("futo-swipe/hungry_jellyfish/vocab.txt").bufferedReader()
+            .readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toHashSet()
+        vocab = v
+        v
     }
 
     private fun parse(arr: JSONArray, norm: org.futo.inputmethod.latin.TapSwipeNormalizers): List<Stroke> {

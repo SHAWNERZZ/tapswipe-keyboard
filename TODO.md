@@ -6,20 +6,24 @@ drop a task. Date each Done entry.
 ## Now
 
 - **Spaceless stream decoding** (direction set 2026-11-29, see
-  `docs/decisions.md`). Done: stream test, replay page, and the stream
-  lab (`tools/typing-sim/stream_lab.py`: `TapSwipeStreamSearch` with the
-  real decoder on the emulator). First result on the user's recording:
-  108/128 words (109 counting "tell", which the user really typed),
-  about 1 s per new group on the emulator. Main error: over-splitting
-  ("a mother", "plot ting", "as it ting"). Cause, from the join
-  diagnosis: the decoder scores the joined strokes far below the sum of
-  the pieces ("another" -2.7 against "a" + "bother" 19.5; "splitting"
-  -30.6 against 27.0), so its scores are not comparable across
-  different cuts. Raising the word cost from 2 to 6 changed nothing.
-  Next: use the decoder only to propose words per run, and score every
-  reading with one fit that counts each stroke once (tap distance to
-  its letter, swipe path against its letters, as simlib/align.py does)
-  plus the language model.
+  `docs/decisions.md`). Stream lab now at 123/128 words (96%) on the
+  user's first stream test, about 165 ms per new group on the emulator
+  (about 35 ms on the phone, at the 5x ratio). Settings: taps joined
+  into each thumb's path, word cost 8, language weight 1.5, one letter
+  per tap in tap runs, context carried across sentences, unknown-word
+  cost 4, two contexts per unit. Left: "sitting" (decoder never offers
+  it for joined strokes), "an s" read "and", a stray tap read "a".
+  Next: a second stream test with new sentences, to check these settings
+  are not fitted to one recording. Then build it into the keyboard
+  behind a setting (live display, commit at sentence end, backspace).
+- **Bug in today's keyboard, found 2026-11-29:** the split check's
+  tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
+  reads `lmScore` from `predictNext`, which is always 0 (the value is in
+  `score`), and weighs it by `scoring.alpha`, which is 0 for this model.
+  The real weights are about 0.89 per language point and 3.56 per
+  letter. So tapped words get no language score and about 1 point per
+  letter. The split constants (TIE, LEAD_LETTER_COST, ...) were tuned
+  around this. Fixing it needs a retune with split_check.py. Not started.
 
 - **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
   "Learned from your typing" screen; the next highest was 38. 65535 is

@@ -866,14 +866,15 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
      * Same call as the segmenter's part decode. Null when the tries are not loaded.
      */
     fun labRecognize(
-        left: Array<SwipeDecoder.SwipeSeg>, right: Array<SwipeDecoder.SwipeSeg>, context: List<String>
+        left: Array<SwipeDecoder.SwipeSeg>, right: Array<SwipeDecoder.SwipeSeg>, context: List<String>,
+        topK: Int = 4
     ): List<SwipeDecoder.Result>? {
         val decoder = getOrInitDecoder()
         val weights = appliedTrieWeights
         decoder.setContext(context)
         return synchronized(BinaryDictionary.sTrieUsageLock) {
             if (appliedTries?.isEmpty() != false || weights.isEmpty()) null
-            else decoder.recognize(left, right, topK = 4, beamWidth = BeamValues.highBeam, trieWeights = weights)
+            else decoder.recognize(left, right, topK = topK, beamWidth = BeamValues.highBeam, trieWeights = weights)
         }
     }
 

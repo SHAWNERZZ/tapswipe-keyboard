@@ -54,13 +54,61 @@ def main() -> None:
     ap.add_argument("--word-cost", type=float)
     ap.add_argument("--skip-tap-cost", type=float)
     ap.add_argument("--beam", type=int)
+    ap.add_argument("--tap-lm", type=float, help="language weight for exactly tapped words")
+    ap.add_argument("--tap-len", type=float, help="per-letter credit for exactly tapped words")
+    ap.add_argument("--proper-cost", type=float, help="cost of a capitalized word that is not I")
+    ap.add_argument("--contexts", type=int, help="readings per unit that get their own context")
+    ap.add_argument("--context-words", type=int)
+    ap.add_argument("--max-units", type=int)
+    ap.add_argument("--join-streams", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--apart", action="store_true", help="keep each stroke a separate segment (default joins them)")
+    ap.add_argument("--no-tap-letters", action="store_true")
+    ap.add_argument("--no-carry-context", action="store_true")
+    ap.add_argument("--lm-weight", type=float, help="weight on the language part of the score")
+    ap.add_argument("--oov-cost", type=float, help="cost of a word the language model does not know")
+    ap.add_argument("--both-ways", action="store_true", help="decode tap runs joined and apart")
+    ap.add_argument("--compounds", action="store_true", help="offer two joined pieces as one known word")
+    ap.add_argument("--tap-letters", action="store_true", help="a run of taps is one letter per tap")
+    ap.add_argument("--timing", action="store_true", help="re-rank two-thumb runs by stroke timing")
+    ap.add_argument("--carry-context", action="store_true", help="earlier sentences stay as context")
+    ap.add_argument("--no-exact-taps", action="store_true", help="read tap runs only through the decoder")
+    ap.add_argument("--fix", action="append", default=[], metavar="ID:WANT=TYPED",
+                    help="score against what was really typed, e.g. 7.1:send=tell")
+    ap.add_argument("--joins", action="store_true", help="print the join diagnosis")
     ap.add_argument("--out", default="runs/stream-lab")
     ap.add_argument("--timeout", type=float, default=2400)
     args = ap.parse_args()
 
     data = lab_data(load(args.recording))
     tune = {k: v for k, v in (("wordCost", args.word_cost), ("skipTapCost", args.skip_tap_cost),
-                              ("beam", args.beam)) if v is not None}
+                              ("beam", args.beam), ("lmWeight", args.lm_weight),
+                              ("contexts", args.contexts), ("contextWords", args.context_words),
+                              ("maxUnits", args.max_units),
+                              ("tapLm", args.tap_lm), ("tapLen", args.tap_len),
+                              ("properCost", args.proper_cost), ("oovCost", args.oov_cost)) if v is not None}
+    if args.both_ways:
+        tune["bothWays"] = True
+    if args.compounds:
+        tune["compounds"] = True
+    if args.apart:
+        tune["joinStreams"] = False
+    if args.no_tap_letters:
+        tune["tapLetters"] = False
+    if args.no_carry_context:
+        tune["carryContext"] = False
+    if args.tap_letters:
+        tune["tapLetters"] = True
+    if args.timing:
+        tune["timing"] = True
+    if args.carry_context:
+        tune["carryContext"] = True
+    if args.no_exact_taps:
+        tune["exactTaps"] = False
+    fixes = {}
+    for f in args.fix:
+        aid, pair = f.split(":", 1)
+        want, typed = pair.split("=", 1)
+        fixes.setdefault(aid, {})[want] = typed
     data["tune"] = tune
     os.makedirs(args.out, exist_ok=True)
     local_in = os.path.join(args.out, "in.json")
@@ -78,21 +126,27 @@ def main() -> None:
             break
     else:
         raise SystemExit("the keyboard did not open on the target field")
-    # One swipe on the keyboard: the decoder loads its word lists and weights on its first decode.
-    dev.sh("input swipe 300 1862 700 1862 300")
-    time.sleep(3)
-    dev.sh(f"mkdir -p {LAB} && rm -f {LAB}/done {LAB}/out.json")
+    dev.sh(f"mkdir -p {LAB}")
     dev.adb("push", local_in, f"{LAB}/in.json")
     owner = dev.sh(f"stat -c %u {APP_DIR}").strip()
     dev.sh(f"chown -R {owner}:{owner} {LAB}")
     started = time.time()
-    dev.sh(f"am broadcast -a {ACTION} -p {PKG}")
-    while time.time() - started < args.timeout:
-        if dev.sh(f"ls {LAB}/done 2>/dev/null", check=False).strip():
+    for attempt in range(5):
+        # A swipe on the keyboard: the decoder loads its word lists and weights on its first decode.
+        dev.sh("input swipe 300 1862 700 1862 300")
+        time.sleep(4)
+        dev.sh(f"rm -f {LAB}/done {LAB}/out.json")
+        dev.sh(f"am broadcast -a {ACTION} -p {PKG}")
+        t0 = time.time()
+        while time.time() - t0 < args.timeout:
+            if dev.sh(f"ls {LAB}/done 2>/dev/null", check=False).strip():
+                break
+            time.sleep(2)
+        else:
+            raise SystemExit("timed out waiting for the stream lab")
+        if "NOT_READY" not in dev.sh(f"cat {LAB}/out.json", check=False)[:300]:
             break
-        time.sleep(2)
-    else:
-        raise SystemExit("timed out waiting for the stream lab")
+        print("decoder not ready, swiping again")
     local_out = os.path.join(args.out, "out.json")
     dev.adb("pull", f"{LAB}/out.json", local_out)
     with open(local_out) as f:
@@ -108,16 +162,19 @@ def main() -> None:
         for c in a["chunks"]:
             got += [w for w in c["words"] if w]
             unit_ms += [u["ms"] for u in c.get("perUnit", [])]
-        pairs = align(words(a["text"]), words(" ".join(got)))
+        target = [fixes.get(a["id"], {}).get(w, w) for w in words(a["text"])]
+        pairs = align(target, words(" ".join(got)))
         ok = sum(1 for t, g in pairs if t and g and t == g)
-        n = len(words(a["text"]))
+        n = len(target)
         right += ok
         total += n
         shown = " ".join(g if t == g else f"[{g or '-'}≠{t or '-'}]" for t, g in pairs)
         print(f"{a['id']:>5} {ok}/{n}  {shown}")
         for c in a["chunks"]:
-            if c.get("alternatives"):
-                print(f"        next best: {' | '.join(c['alternatives'][:2])}")
+            if args.joins:
+                for j in c.get("joins", []):
+                    print(f"        {j['split']} {j['splitScore']:.1f} [{'; '.join(j.get('pieces', []))}]"
+                          f"  <- {j['joined'][:1]} [{j.get('joinedParts', '')}]")
     unit_ms.sort()
     med = unit_ms[len(unit_ms) // 2] if unit_ms else 0
     p90 = unit_ms[int(len(unit_ms) * 0.9)] if unit_ms else 0

@@ -15,18 +15,25 @@ package org.futo.inputmethod.latin.tapswipe
  * the readings at earlier units. So the result after each new unit is the answer the keyboard would
  * show at that moment, and the cost of one new unit is the work done for it.
  *
- * Each word costs [WORD_COST], so more, shorter words do not win by having more chances to fit. A
- * lone tap can be dropped for [SKIP_TAP_COST]: a stray tap should not force a wrong word.
+ * Each word costs [WORD_COST]. The language model's scores are mostly positive, so without it every
+ * extra word adds credit and splits win ("a mother" for "another"). 8 was best on the user's first
+ * stream test (2: 110/128 words, 8: 123/128, 14: 119/128). A lone tap can be dropped for
+ * [SKIP_TAP_COST]: a stray tap should not force a wrong word.
  */
 object TapSwipeStreamSearch {
     @JvmField var MAX_UNITS = 7
     @JvmField var BEAM = 8
-    @JvmField var WORD_COST = 2f
+    @JvmField var WORD_COST = 8f
     @JvmField var SKIP_TAP_COST = 10f
     /** Candidates kept per run and context. */
     @JvmField var PER_SPAN = 3
     /** Words of context passed to the scorer. */
     @JvmField var CONTEXT_WORDS = 2
+    /**
+     * Only the best this many readings at a unit get their own context. The rest reuse the best
+     * reading's context, so a run is decoded at most this many times. Each decode is the cost.
+     */
+    @JvmField var CONTEXTS_PER_UNIT = 2
 
     class Group(@JvmField val loneTap: Boolean)
 
@@ -56,8 +63,10 @@ object TapSwipeStreamSearch {
         for (j in 1..n) {
             val next = ArrayList<Reading>()
             for (i in maxOf(0, j - MAX_UNITS) until j) {
-                for (r in beams[i]) {
-                    val ctx = (context + r.words.filter { it.isNotEmpty() }).takeLast(CONTEXT_WORDS)
+                val lead = beams[i].firstOrNull()
+                for ((rank, r) in beams[i].withIndex()) {
+                    val own = if (rank < CONTEXTS_PER_UNIT || lead == null) r else lead
+                    val ctx = (context + own.words.filter { it.isNotEmpty() }).takeLast(CONTEXT_WORDS)
                     for ((w, s) in scorer.words(i, j, ctx).take(PER_SPAN)) {
                         next.add(Reading(r.words + w, r.spans + intArrayOf(i, j), r.score + s - WORD_COST))
                     }
