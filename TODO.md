@@ -5,6 +5,17 @@ drop a task. Date each Done entry.
 
 ## Now
 
+- **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
+  "Learned from your typing" screen; the next highest was 38. 65535 is
+  -1 in the history's 16-bit count, so a "minus one use" most likely ran
+  on a pair already at 0. Suspects: `DictionaryFacilitatorImpl.forgetOneUse`
+  reads counts on the calling thread but the update runs later on the
+  dictionary's write executor, so two forgets in a row can both see 1;
+  or the pair matched by `historyPairCount` (exact case) differs from the
+  one the native update touches. Fix: clamp in the native update or do
+  check-and-update inside one write task; repair counts above, say,
+  10000 when reading. Not started; user moved on to a redesign talk.
+
 - Phone test of the two-thumb gesture fix (da8c26429): "its", "should",
   "splitting", "different". Unknown: whether "Above" -> "A voice" and
   "weird" -> "were I" are fixed; they may be separate strokes, which the
