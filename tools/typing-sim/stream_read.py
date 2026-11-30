@@ -148,11 +148,69 @@ def show(a: dict) -> str:
     return "\n".join(lines)
 
 
+def timed_points(events: list[dict]) -> dict[tuple[int, int], list[tuple[float, float, int]]]:
+    """Each contact's points with their times, keyed by (pointer, down time)."""
+    open_, out = {}, {}
+    for e in events:
+        if e.get("type") != "touch":
+            continue
+        a = e["action"].replace("ACTION_", "")
+        ids, n = e["ids"], len(e["ids"])
+        if a in ("DOWN", "POINTER_DOWN"):
+            i = e.get("index", 0)
+            open_[ids[i]] = (e["et"], [(e["x"][i], e["y"][i], e["et"])])
+        elif a == "MOVE":
+            for k, ht in enumerate(e.get("ht", [])):
+                for i, pid in enumerate(ids):
+                    if pid in open_:
+                        open_[pid][1].append((e["hx"][k * n + i], e["hy"][k * n + i], ht))
+            for i, pid in enumerate(ids):
+                if pid in open_:
+                    open_[pid][1].append((e["x"][i], e["y"][i], e["et"]))
+        elif a in ("UP", "POINTER_UP"):
+            i = e.get("index", 0)
+            c = open_.pop(ids[i], None)
+            if c:
+                c[1].append((e["x"][i], e["y"][i], e["et"]))
+                out[(ids[i], c[0])] = c[1]
+        elif a == "CANCEL":
+            open_.clear()
+    return out
+
+
+def replay_data(events: list[dict]) -> dict:
+    """Layout and timed strokes for the slow-motion replay page."""
+    lay = newest_layout(events)
+    tp = timed_points(events)
+    by_t0 = {}
+    for (_, t0), pts in tp.items():
+        by_t0.setdefault(t0, []).append(pts)
+    out = []
+    for a in attempts(events):
+        st = a["strokes"]
+        base = st[0]["t0"] if st else 0
+        rows = []
+        for s in st:
+            cands = by_t0.get(s["t0"], [])
+            pts = min(cands, key=lambda p: abs(p[0][0] - s["pts"][0][0]) + abs(p[0][1] - s["pts"][0][1])) if cands else []
+            rows.append({k: s[k] for k in ("kind", "keys", "hand", "gesture", "gap")} |
+                        {"p": [[round(x), round(y), t - base] for x, y, t in pts]})
+        out.append({"index": a["index"], "attempt": a["attempt"], "text": a["text"],
+                    "reason": a["reason"], "strokes": rows})
+    keys = [{k: kk[k] for k in ("code", "label", "x", "y", "w", "h")} for kk in lay["keys"]]
+    return {"w": lay["viewW"], "h": lay["viewH"], "keys": keys, "attempts": out}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("recording")
     ap.add_argument("--json", action="store_true", help="one JSON object per attempt, without raw points")
+    ap.add_argument("--replay", metavar="OUT", help="write layout and timed strokes for the replay page")
     args = ap.parse_args()
+    if args.replay:
+        with open(args.replay, "w") as f:
+            json.dump(replay_data(load(args.recording)), f, separators=(",", ":"))
+        return
     for a in attempts(load(args.recording)):
         if args.json:
             b = dict(a, strokes=[{k: v for k, v in s.items() if k != "pts"} for s in a["strokes"]])
