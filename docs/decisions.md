@@ -481,3 +481,13 @@ From the user's first phone test.
   the space through the normal key path, so a double space still ends a sentence.
 - Speed readout: counts the open words' characters as each reading appears, and redraws the space
   bar, instead of waiting for the commit.
+
+## 2026-11-30. Spaceless typing: the Peck key
+
+The user's pinned Peck key now works with spaceless typing, for words the dictionary does not have.
+Pressing it commits the open words as they read. The next letters go to the keyboard's normal
+typing, which already has peck mode (letters typed exactly, learned, no decode), with a space typed
+before the first letter if the text ends in a letter. A space or punctuation ends the peck word and
+spaceless typing resumes. A second press cancels. Same one-word scope as before the redesign.
+
+Rejected: a pause or slow-tap trigger. The stream tests have 1.3 to 1.6 s pauses inside sentences.

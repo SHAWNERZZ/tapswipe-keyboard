@@ -81,6 +81,8 @@ object TapSwipeSpaceless {
     private var spaceKeyHeight = 0
     private var viewRef: WeakReference<MainKeyboardView>? = null
     private var showWpm = false
+    /** The space before this peck word is already handled. */
+    private var peckSpaced = false
     /** Characters of the open stretch already counted for the speed readout. */
     private var wpmCounted = 0
 
@@ -134,6 +136,13 @@ object TapSwipeSpaceless {
         }
     }
 
+    /** The Peck key was pressed or pressed again. Open words are committed as they read. */
+    @JvmStatic
+    fun onPeckChanged(requested: Boolean) {
+        peckSpaced = false
+        if (enabled && requested && stretchOpen) commitStretch()
+    }
+
     private fun plainText(type: Int): Boolean {
         if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
         return when (type and InputType.TYPE_MASK_VARIATION) {
@@ -156,8 +165,13 @@ object TapSwipeSpaceless {
             MotionEvent.ACTION_DOWN -> {
                 val key = keyAt(view, keyboard, e.x, e.y)
                 val code = key?.code ?: 0
+                // The Peck key asks for the traditional peck mode for one word: letters go to the
+                // keyboard's normal typing, which types them exactly and learns the word. Typing a
+                // space or punctuation ends the word and spaceless typing resumes.
+                val peck = TapSwipePeckRequest.requested
+                if (!peck) peckSpaced = false
                 mode = when {
-                    isLetter(code) && !editing -> Mode.STREAM
+                    isLetter(code) && !editing && !peck -> Mode.STREAM
                     code == Constants.CODE_DELETE && stretchOpen -> Mode.DELETE
                     // Open words and the space bar: a slide up commits them with no space, a tap
                     // commits them and types the space.
@@ -166,6 +180,13 @@ object TapSwipeSpaceless {
                         // A key that types something ends the stretch first. Shift, the layout
                         // keys and delete (with no stretch) do not.
                         if (code > 0 && stretchOpen) commitStretch()
+                        if (peck && isLetter(code) && !peckSpaced) {
+                            peckSpaced = true
+                            // Spaceless words end with no space; the peck word needs one before it.
+                            val ic = ime()?.currentInputConnection
+                            val last = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
+                            if (last != null && last.isLetterOrDigit()) ic.commitText(" ", 1)
+                        }
                         Mode.PASS
                     }
                 }

@@ -18,7 +18,9 @@ drop a task. Date each Done entry.
   day: cursor moves (open words commit; with the cursor inside text,
   letters type normally for fixing, FUTO's auto space off), swipe up on
   the space bar commits with no space, live WPM on the space bar.
-  Open question: a slow-tap or pause trigger for peck mode as well?
+  The pinned Peck key (2026-11-30) commits the open words, types the
+  next word exactly (learned, no decode) and ends it at a space or
+  punctuation; then spaceless resumes. A second press cancels.
 - **Spaceless: double letters.** A lexicon search over the strokes that
   reads two strokes on one key as a double letter, beside the decoder's
   candidates. A same-key rule alone broke "meeting ran" (2026-11-30).

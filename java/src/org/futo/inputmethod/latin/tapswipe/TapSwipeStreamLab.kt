@@ -42,6 +42,15 @@ object TapSwipeStreamLab {
                 Thread({ runSafely(c) }, "StreamLab").start()
             }
         }
+        // Debug: press the Peck key without a toolbar, for the emulator tests.
+        val peck = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { TapSwipePeckRequest.toggle() }
+            }
+        }
+        val peckFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.PECK_TOGGLE")
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(peck, peckFilter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(peck, peckFilter)
         val filter = IntentFilter(ACTION)
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(receiver, filter)

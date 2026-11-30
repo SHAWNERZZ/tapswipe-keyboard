@@ -23,6 +23,8 @@ object TapSwipePeckRequest {
     fun toggle() {
         requested = !requested
         listener?.run()
+        // Spaceless typing commits its open words at once and steps aside for this word.
+        TapSwipeSpaceless.onPeckChanged(requested)
     }
 
     @JvmStatic
