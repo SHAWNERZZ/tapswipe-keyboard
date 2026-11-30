@@ -1,9 +1,17 @@
 package org.futo.inputmethod.latin.tapswipe
 
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 class TapSwipeStreamSearchTest {
+    private var savedCost = 0f
+
+    // The scores below are written for a word cost of 2, whatever the tuned default is.
+    @Before fun pinCost() { savedCost = TapSwipeStreamSearch.WORD_COST; TapSwipeStreamSearch.WORD_COST = 2f }
+    @After fun restoreCost() { TapSwipeStreamSearch.WORD_COST = savedCost }
+
     private fun scorer(table: Map<String, Pair<String, Float>>) = object : TapSwipeStreamSearch.Scorer {
         override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
             listOfNotNull(table["$from:$to"])

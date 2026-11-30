@@ -20,8 +20,8 @@ import java.io.File
  * 2. With the keyboard open on any field, it sends the broadcast [ACTION].
  * 3. This writes `files/stream-lab/out.json`, then `done`.
  *
- * Defaults are the best settings on the user's first stream test (2026-11-29): 123 of 128 words,
- * about 165 ms per new group on the emulator. Each `tune` key turns one experiment on or off.
+ * Defaults are the best settings over the user's two stream tests (2026-11-30): 234 of 246 words
+ * (final attempts), about 160 ms per new group on the emulator. Each `tune` key turns one experiment on or off.
  *
  * Input: `{"tune": {...}, "attempts": [{"id", "text", "chunks": [{"punct", "strokes": [{"swipe",
  * "code", "right", "group", "down", "p": [[x, y, t], ...]}]}]}]}`. Points are keyboard view pixels,
@@ -91,6 +91,22 @@ object TapSwipeStreamLab {
         val tapLetters = tune.optBoolean("tapLetters", true)
         // Words the language model does not know ("ting", "stoat") cost this much.
         val oovCost = tune.optDouble("oovCost", 4.0).toFloat()
+        // A double letter typed as two taps on one key: the decoder learned from swipes, which pass
+        // a double letter once. It sees one tap; the word list supplies the second letter.
+        val dedupeTaps = tune.optBoolean("dedupeTaps", false)
+        // A word the language model does not expect after the words before it (not in its top
+        // predictions) costs this much. Strings like "a i ring in" fail word after word.
+        val unexpectedCost = tune.optDouble("unexpectedCost", 0.0).toFloat()
+        // Joined into one path, taps lose that each one meant exactly its key: s, i, t read as a
+        // swipe through d, f, g, h, u ("during" for "sitting"). Each tap must match a letter of the
+        // word, in time order (its key or a key next to it); a tap the word skips costs this much.
+        val tapMissCost = tune.optDouble("tapMissCost", 8.0).toFloat()
+        val tapTopK = tune.optInt("tapTopK", 8)
+        // Two strokes in a row on one key (tap tap, tap then a swipe from that key, a swipe ending
+        // on it then a tap) are a double letter, as the user types "apples", "smaller", "seemed".
+        // Such runs are also decoded with the strokes apart, and words without that double letter
+        // cost this much.
+        val doubleCost = tune.optDouble("doubleCost", 0.0).toFloat()
         // Two neighbouring pieces that join into a known word ("split" + "ting") also offer the
         // joined word: the pieces' shape, the joined word's language score.
         val compounds = tune.optBoolean("compounds", false)
@@ -151,18 +167,65 @@ object TapSwipeStreamLab {
                             val started = System.nanoTime()
                             val part = strokes.subList(bounds[from], bounds[to])
                             val out = ArrayList<Pair<String, Float>>()
-                            val left = part.filter { !it.right }.map { it.seg }.toMutableList()
-                            val right = part.filter { it.right }.map { it.seg }.toMutableList()
+                            fun stream(r: Boolean): MutableList<SwipeDecoder.SwipeSeg> {
+                                val out2 = ArrayList<SwipeDecoder.SwipeSeg>()
+                                var prev: Stroke? = null
+                                for (st in part) {
+                                    if (st.right != r) continue
+                                    val p = prev
+                                    prev = st
+                                    if (dedupeTaps && p != null && !p.swipe && !st.swipe && p.code == st.code) continue
+                                    out2.add(st.seg)
+                                }
+                                return out2
+                            }
+                            val left = stream(false)
+                            val right = stream(true)
                             if (left.isEmpty()) { left.addAll(right); right.clear() }
                             calls++
                             val twoThumbs = timing && right.isNotEmpty()
+                            val hasTap = part.any { !it.swipe }
+                            val doubles = HashSet<Char>()
+                            if (doubleCost > 0f) {
+                                fun startKey(st: Stroke) = if (!st.swipe) st.letter else
+                                    SwipeDecoderDictionary.nearestLetter(st.seg.x.first(), st.seg.y.first()).let { c -> if (c > 0) Character.toLowerCase(c.toChar()) else '?' }
+                                fun endKey(st: Stroke) = if (!st.swipe) st.letter else
+                                    SwipeDecoderDictionary.nearestLetter(st.seg.x.last(), st.seg.y.last()).let { c -> if (c > 0) Character.toLowerCase(c.toChar()) else '?' }
+                                val byTime = part.sortedBy { it.seg.t.first() }
+                                for (q in 1 until byTime.size) {
+                                    val a1 = byTime[q - 1]; val b1 = byTime[q]
+                                    if (a1.swipe && b1.swipe) continue
+                                    val k = endKey(a1)
+                                    if (k != '?' && k == startKey(b1)) doubles.add(k)
+                                }
+                            }
                             val raw0 = dict.labRecognize(joined(left).toTypedArray(), joined(right).toTypedArray(),
-                                context, if (twoThumbs) 8 else 4)
+                                context, if (twoThumbs) 8 else if (hasTap) tapTopK else 4)
+                            val tapSets = if (tapMissCost > 0f && hasTap) part.filter { !it.swipe }
+                                .map { SwipeDecoderDictionary.nearLetters(it.seg.x[0], it.seg.y[0]) + it.letter } else emptyList()
+                            fun skippedTaps(word: String): Int {
+                                // Greedy: each tap, in time order, takes the next letter of the word that
+                                // it could have typed. A tap with no such letter left is skipped.
+                                var at = 0
+                                var skipped = 0
+                                val w = word.lowercase()
+                                for (set in tapSets) {
+                                    var k = at
+                                    while (k < w.length && w[k] !in set) k++
+                                    if (k < w.length) at = k + 1 else skipped++
+                                }
+                                return skipped
+                            }
+                            val rawD = if (doubles.isNotEmpty() && joinStreams) {
+                                calls++
+                                val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, 8)
+                                (raw0.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
+                            } else raw0
                             val raw = if (bothWays && joinStreams && (left.size > 1 || right.size > 1) && part.any { !it.swipe }) {
                                 calls++
                                 val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, if (twoThumbs) 8 else 4)
                                 (raw0.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
-                            } else raw0
+                            } else rawD
                             val timingPenalty = if (twoThumbs && raw != null && raw.size > 1) {
                                 val tm = part.map { st ->
                                     val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
@@ -183,7 +246,12 @@ object TapSwipeStreamLab {
                                     val proper = it.word.firstOrNull()?.isUpperCase() == true && it.word != "I"
                                     val shape = it.score - tapLm * it.lmScore - (timingPenalty?.getOrNull(ri) ?: 0f) -
                                         (if (proper) properCost else 0f) - (if (oovCost > 0f && !isKnown(it.word)) oovCost else 0f)
-                                    val sc = shape + tapLm * lmWeight * it.lmScore
+                                    val unexpected = unexpectedCost > 0f && context.isNotEmpty() &&
+                                        predictions.getOrPut(context) { dict.labPredict(context) }
+                                            .none { p -> p.word.equals(it.word, ignoreCase = true) }
+                                    val sc = shape + tapLm * lmWeight * it.lmScore - (if (unexpected) unexpectedCost else 0f) -
+                                        tapMissCost * skippedTaps(it.word) -
+                                        doubleCost * doubles.count { d -> !it.word.lowercase().contains("$d$d") }
                                     shapes["$from:$to:${context.joinToString(" ")}:${it.word}"] = shape
                                     out.add(it.word to sc)
                                     parts["$from:$to:${context.joinToString(" ")}:${it.word}"] =
@@ -303,6 +371,8 @@ object TapSwipeStreamLab {
             .put("contextWords", TapSwipeStreamSearch.CONTEXT_WORDS).put("contexts", TapSwipeStreamSearch.CONTEXTS_PER_UNIT)
             .put("joinStreams", joinStreams).put("lmWeight", lmWeight.toDouble()).put("exactTaps", exactTaps)
             .put("timing", timing).put("tapLetters", tapLetters)
+            .put("doubleCost", doubleCost.toDouble()).put("tapMissCost", tapMissCost.toDouble()).put("tapTopK", tapTopK)
+            .put("dedupeTaps", dedupeTaps).put("unexpectedCost", unexpectedCost.toDouble())
             .put("bothWays", bothWays).put("oovCost", oovCost.toDouble()).put("compounds", compounds).put("carryContext", carryContext)
             .put("properCost", properCost.toDouble()).put("tapLm", tapLm.toDouble()).put("tapLen", tapLen.toDouble())
             .put("fitLm", (fit[3] * fit[2] - fit[4] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))

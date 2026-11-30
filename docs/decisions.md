@@ -422,3 +422,24 @@ On the user's first stream test, 128 words. Each step, kept or dropped:
 
 Risk: every setting was chosen on one recording. A second stream test with new sentences is the
 check before any of this goes into the keyboard.
+
+## 2026-11-30. Stream lab, second stream test: 95% over 246 words
+
+A second stream test with new sentences (built to test splits and double letters) scored 91% with
+the settings from the first. Over both tests, final attempts only:
+
+- Kept: word cost 12 (8: 229, 10: 231, 12: 233, 14: 229 of 246). Compound words ("nothing",
+  "anything", "into") lost to their halves by 2 to 4 points at 8.
+- Kept: each tap must match a letter of the word, in order (its key or a neighbour), or the word
+  pays 8 per skipped tap; 8 candidates for runs with taps. 234 of 246. Joining taps into one path
+  (kept for speed) turns taps s, i, t into a swipe through d, f, g, h, u ("during" for "sitting");
+  this puts the taps' meaning back.
+- Dropped: a cost for words outside the language model's top 400 predictions (the user's "words
+  that shouldn't be strung together"). 4 gave 227, 8 gave 216: it pushed common words over real
+  ones ("boss" for "bus", "what" for "best"). The language weight already does this job.
+- Dropped: two taps on one key sent to the decoder as one (no gain), and a double-letter rule (two
+  strokes in a row on one key mean a double letter; fixed "apples" and "soon", broke "meeting
+  ran", where the same key falls at a word edge).
+
+Left: words with a double letter typed as two strokes. The decoder learned from swipes, which pass
+a double letter once, so it does not offer "sitting" or "smaller" for those strokes at all.

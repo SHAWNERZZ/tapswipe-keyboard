@@ -6,16 +6,18 @@ drop a task. Date each Done entry.
 ## Now
 
 - **Spaceless stream decoding** (direction set 2026-11-29, see
-  `docs/decisions.md`). Stream lab now at 123/128 words (96%) on the
-  user's first stream test, about 165 ms per new group on the emulator
-  (about 35 ms on the phone, at the 5x ratio). Settings: taps joined
-  into each thumb's path, word cost 8, language weight 1.5, one letter
-  per tap in tap runs, context carried across sentences, unknown-word
-  cost 4, two contexts per unit. Left: "sitting" (decoder never offers
-  it for joined strokes), "an s" read "and", a stray tap read "a".
-  Next: a second stream test with new sentences, to check these settings
-  are not fitted to one recording. Then build it into the keyboard
-  behind a setting (live display, commit at sentence end, backspace).
+  `docs/decisions.md`). Stream lab: 234/246 words (95.1%) over both
+  stream tests (final attempts), about 160 ms per new group on the
+  emulator (about 35 ms on the phone). Run both with
+  `bash tools/typing-sim/stream_both.sh NAME [stream_lab args]`.
+  Left: double letters typed as two strokes ("sitting", "splitting",
+  "smaller", "seemed", "simplest"): joined paths lose them and the
+  decoder never offers the word. A same-key double-letter rule fixed
+  "apples" and "soon" but broke "meeting ran" (same key across a word
+  edge). Next options: (a) a lexicon search over strokes that treats
+  two strokes on one key as a double letter, instead of relying on the
+  decoder's candidates; (b) build the current search into the keyboard
+  behind a setting and test live.
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

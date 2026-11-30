@@ -66,6 +66,11 @@ def main() -> None:
     ap.add_argument("--no-carry-context", action="store_true")
     ap.add_argument("--lm-weight", type=float, help="weight on the language part of the score")
     ap.add_argument("--oov-cost", type=float, help="cost of a word the language model does not know")
+    ap.add_argument("--double-cost", type=float, help="cost of a word without a double letter typed as two strokes")
+    ap.add_argument("--tap-miss-cost", type=float, help="cost per tap the word has no letter for")
+    ap.add_argument("--tap-top-k", type=int, help="decoder candidates for runs with taps")
+    ap.add_argument("--dedupe-taps", action="store_true", help="two taps on one key reach the decoder as one")
+    ap.add_argument("--unexpected-cost", type=float, help="cost of a word not in the top predictions")
     ap.add_argument("--both-ways", action="store_true", help="decode tap runs joined and apart")
     ap.add_argument("--compounds", action="store_true", help="offer two joined pieces as one known word")
     ap.add_argument("--tap-letters", action="store_true", help="a run of taps is one letter per tap")
@@ -85,7 +90,11 @@ def main() -> None:
                               ("contexts", args.contexts), ("contextWords", args.context_words),
                               ("maxUnits", args.max_units),
                               ("tapLm", args.tap_lm), ("tapLen", args.tap_len),
-                              ("properCost", args.proper_cost), ("oovCost", args.oov_cost)) if v is not None}
+                              ("properCost", args.proper_cost), ("oovCost", args.oov_cost),
+                              ("unexpectedCost", args.unexpected_cost),
+                              ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
+    if args.dedupe_taps:
+        tune["dedupeTaps"] = True
     if args.both_ways:
         tune["bothWays"] = True
     if args.compounds:

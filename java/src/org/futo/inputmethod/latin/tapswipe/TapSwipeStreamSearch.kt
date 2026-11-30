@@ -16,14 +16,14 @@ package org.futo.inputmethod.latin.tapswipe
  * show at that moment, and the cost of one new unit is the work done for it.
  *
  * Each word costs [WORD_COST]. The language model's scores are mostly positive, so without it every
- * extra word adds credit and splits win ("a mother" for "another"). 8 was best on the user's first
- * stream test (2: 110/128 words, 8: 123/128, 14: 119/128). A lone tap can be dropped for
+ * extra word adds credit and splits win ("a mother" for "another"). Over both stream tests (246
+ * words) 12 was best: 8 gave 229, 10 gave 231, 12 gave 233, 14 gave 229. A lone tap can be dropped for
  * [SKIP_TAP_COST]: a stray tap should not force a wrong word.
  */
 object TapSwipeStreamSearch {
     @JvmField var MAX_UNITS = 7
     @JvmField var BEAM = 8
-    @JvmField var WORD_COST = 8f
+    @JvmField var WORD_COST = 12f
     @JvmField var SKIP_TAP_COST = 10f
     /** Candidates kept per run and context. */
     @JvmField var PER_SPAN = 3
