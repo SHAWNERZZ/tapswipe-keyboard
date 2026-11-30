@@ -86,7 +86,7 @@ private fun assetLists(context: Context): List<WordList> =
  * Settings that shape typing, for the start of a recording. A replay is only meaningful against the
  * same setup, so the recording carries it.
  */
-private suspend fun settingsSnapshot(context: Context): String {
+internal suspend fun settingsSnapshot(context: Context): String {
     val prefs = context.dataStore.data.first().asMap()
     val j = TypingTestJson()
     prefs.entries
@@ -99,7 +99,7 @@ private suspend fun settingsSnapshot(context: Context): String {
     return j.build()
 }
 
-private fun copyTo(context: Context, file: File, uri: Uri): Boolean = try {
+internal fun copyTo(context: Context, file: File, uri: Uri): Boolean = try {
     context.contentResolver.openOutputStream(uri)?.use { out ->
         file.inputStream().use { it.copyTo(out) }
     }

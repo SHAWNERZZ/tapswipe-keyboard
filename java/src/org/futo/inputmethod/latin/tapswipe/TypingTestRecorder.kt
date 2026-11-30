@@ -41,6 +41,12 @@ object TypingTestRecorder {
     const val MARKER = "org.futo.inputmethod.latin.tapswipe.Record"
     const val DIR = "recordings"
 
+    /**
+     * Second marker, for the stream test: the keyboard records touches but does not handle them.
+     * Nothing is typed, decoded or learned. See [capturing].
+     */
+    const val CAPTURE_MARKER = "org.futo.inputmethod.latin.tapswipe.CaptureOnly"
+
     @Volatile
     private var recording = false
 
@@ -50,6 +56,17 @@ object TypingTestRecorder {
     /** True when hooks should emit. Read this before building an event. */
     @JvmStatic
     val active: Boolean get() = recording && fieldMatches
+
+    @Volatile
+    private var captureOnly = false
+
+    /** True when the keyboard must record touches and then drop them, for the stream test. */
+    @JvmStatic
+    val capturing: Boolean get() = active && captureOnly
+
+    /** Fingers put down while recording, for the stream test's live count. */
+    @JvmField
+    val touchDowns = java.util.concurrent.atomic.AtomicInteger()
 
     @Volatile
     var currentId: String? = null
@@ -151,6 +168,7 @@ object TypingTestRecorder {
     @JvmStatic
     fun onStartInputView(context: Context, info: EditorInfo?) {
         val id = idFrom(info?.privateImeOptions)
+        captureOnly = id != null && info?.privateImeOptions?.contains(CAPTURE_MARKER) == true
         if (id == null) {
             fieldMatches = false
             return
@@ -170,6 +188,7 @@ object TypingTestRecorder {
     fun onFinishInputView() {
         if (active) emit(event("field_blur"))
         fieldMatches = false
+        captureOnly = false
     }
 
     /** Starts an event line with its type and time. */
@@ -214,6 +233,9 @@ object TypingTestRecorder {
         if (layoutDirty && e.actionMasked == MotionEvent.ACTION_DOWN) {
             layoutDirty = false
             emitLayout("first_touch")
+        }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            touchDowns.incrementAndGet()
         }
         val n = e.pointerCount
         val ids = IntArray(n)

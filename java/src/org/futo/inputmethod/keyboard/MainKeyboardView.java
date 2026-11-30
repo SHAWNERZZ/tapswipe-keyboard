@@ -730,6 +730,18 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // Typing test and simulator recording. One volatile read when off.
         if (org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.getActive()) {
             org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.touch(event);
+            // Stream test: record the touch, draw it, and do nothing else. No key press, no
+            // decode, no learning.
+            if (org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.getCapturing()) {
+                if (mCaptureInk == null) {
+                    final float density = getResources().getDisplayMetrics().density;
+                    mCaptureInk = new org.futo.inputmethod.latin.tapswipe.CaptureInk(
+                            0xFF4C8DF6, 3f * density);
+                }
+                mCaptureInk.add(event);
+                postInvalidateOnAnimation();
+                return true;
+            }
         }
         if (mNonDistinctMultitouchHelper != null) {
             if (event.getPointerCount() > 1 && mTimerHandler.isInKeyRepeat()) {
@@ -755,6 +767,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         tracker.processMotionEvent(event, mKeyDetector);
         return true;
+    }
+
+    /** Trail of raw touches during the stream test; null until that test first runs. */
+    private org.futo.inputmethod.latin.tapswipe.CaptureInk mCaptureInk;
+
+    @Override
+    protected void onDraw(final Canvas canvas) {
+        super.onDraw(canvas);
+        if (mCaptureInk != null && mCaptureInk.draw(canvas)) {
+            postInvalidateOnAnimation();
+        }
     }
 
     public void cancelAllOngoingEvents() {

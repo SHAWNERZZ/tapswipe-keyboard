@@ -361,3 +361,21 @@ go through the running keyboard.
 Found on the way: the keyboard saves the history 5 seconds after you leave a text box, not after
 you stop typing. And closing any dictionary made the swipe decoder rebuild its word lists, which
 crashed when the keyboard had not started yet; a read-only copy now skips that.
+
+## 2026-11-29. Spaceless stream decoding: start from a capture-only stream test
+
+Direction (user, 2026-11-29): stop guessing spaces with a timer and burst rules. Keep recent taps
+and swipes open, and let one search over the whole stream pick the words and the word edges, scored
+by the swipe decoder and the language model. Sentence ends, the space key, and a long pause before
+peck mode make text final. A backspace re-decodes the last few strokes and then works as before.
+Timing is not a rule, because the user's pace changes too much for a fixed timer.
+
+Decision: first record how the user wants to type, in a new "Stream test" (TapSwipe settings,
+Tools). The user types whole sentences with no spaces. The keyboard records the raw touches and
+does nothing else: no key press, no decode, no learning. A fading trail on the keys is the only
+feedback. `tools/typing-sim/stream_read.py` turns a recording into strokes per sentence. The new
+decoder is designed and tuned offline against these recordings before any keyboard code changes.
+
+Rejected: reuse the typing test. Its recordings show how the user types with today's auto space,
+which shapes how they type. Rejected: let the keyboard run and block the text with an input filter.
+The decoder would still run, cost time, and its state would drift from the empty field.

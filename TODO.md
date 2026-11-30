@@ -5,6 +5,15 @@ drop a task. Date each Done entry.
 
 ## Now
 
+- **Spaceless stream decoding** (direction set 2026-11-29, see
+  `docs/decisions.md`). Step 1 done: "Stream test" records raw touches,
+  nothing typed. Waiting on the user: run it on the phone and send the
+  `streamtest-*.jsonl`. Step 2: offline search over the strokes (word
+  edges anywhere outside a gesture, decoder score + language model +
+  per-word cost), scored on the recordings; report word accuracy, how
+  late words become final, time per stroke. Unknown: whether the closed
+  swipe decoder accepts a different previous word per call.
+
 - **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
   "Learned from your typing" screen; the next highest was 38. 65535 is
   -1 in the history's 16-bit count, so a "minus one use" most likely ran
@@ -80,6 +89,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-11-29. Stream test (TapSwipe settings, Tools): types nothing,
+  records touches, shows a fading trail. Reader:
+  `tools/typing-sim/stream_read.py`.
 - 2026-11-16. "Learned from your typing" screen (Personal dictionary):
   words and word pairs by use, search, and a flow of the words typed
   before and after each word. Read-only for now.

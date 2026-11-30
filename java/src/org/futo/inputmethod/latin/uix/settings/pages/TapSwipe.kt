@@ -249,6 +249,13 @@ val TapSwipeMenu = UserSettingsMenu(
             navigateTo = "tapswipeTypingTest",
             icon = R.drawable.activity
         ),
+        userSettingNavigationItem(
+            title = R.string.tapswipe_settings_stream_test,
+            subtitle = R.string.tapswipe_settings_stream_test_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "tapswipeStreamTest",
+            icon = R.drawable.activity
+        ),
 
         // ---- Footnotes ----
         userSettingDecorationOnly {
