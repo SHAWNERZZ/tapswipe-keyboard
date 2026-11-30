@@ -473,6 +473,12 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
 
         var debugLogUntil: Long = 0L
 
+        /** The newest instance, for the stream lab (debug builds). */
+        @Volatile
+        @JvmStatic
+        var latest: java.lang.ref.WeakReference<SwipeDecoderDictionary>? = null
+            private set
+
         private var prevKeyboard: Keyboard? = null
         var appliedLayoutInfo: LayoutInfoForModel = LayoutInfoForModel.DEFAULT
             private set
@@ -850,6 +856,36 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         const val highBeam = 300
         const val highestBeam = 300
     }
+
+    init {
+        latest = java.lang.ref.WeakReference(this)
+    }
+
+    /**
+     * Stream lab: decodes two streams after [context] with the last trie weights the keyboard used.
+     * Same call as the segmenter's part decode. Null when the tries are not loaded.
+     */
+    fun labRecognize(
+        left: Array<SwipeDecoder.SwipeSeg>, right: Array<SwipeDecoder.SwipeSeg>, context: List<String>
+    ): List<SwipeDecoder.Result>? {
+        val decoder = getOrInitDecoder()
+        val weights = appliedTrieWeights
+        decoder.setContext(context)
+        return synchronized(BinaryDictionary.sTrieUsageLock) {
+            if (appliedTries?.isEmpty() != false || weights.isEmpty()) null
+            else decoder.recognize(left, right, topK = 4, beamWidth = BeamValues.highBeam, trieWeights = weights)
+        }
+    }
+
+    /** Stream lab: the language model's likely next words after [context]. */
+    fun labPredict(context: List<String>): List<SwipeDecoder.Result> {
+        val decoder = getOrInitDecoder()
+        decoder.setContext(context)
+        return decoder.predictNext(TAPPED_WORD_PREDICTIONS)
+    }
+
+    /** Stream lab: the decoder's language and length weights. */
+    fun labScoring(): SwipeDecoder.Scoring = getOrInitDecoder().scoring
 
     private fun getOrInitDecoder(): SwipeDecoder = decoder ?: run {
         val swipeModelPath = getFilePath(context, SWIPE_MODEL)

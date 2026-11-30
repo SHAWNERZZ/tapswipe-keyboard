@@ -417,6 +417,9 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
         registerReceiver(unlockReceiver, filter)
 
+        // Stream lab: decodes stream test recordings on request. Debug builds only.
+        if (BuildConfig.DEBUG) org.futo.inputmethod.latin.tapswipe.TapSwipeStreamLab.register(this)
+
         Subtypes.addDefaultSubtypesIfNecessary(this)
 
         getSettingBlocking(THEME_KEY).let {

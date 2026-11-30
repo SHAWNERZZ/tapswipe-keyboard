@@ -101,6 +101,7 @@ def strokes(events: list[dict], board: Board, t_from: int, t_to: int) -> list[di
             "kind": "swipe" if swipe else "tap",
             "keys": keys,
             "hand": "L" if pts[0][0] < mid else "R",
+            "pid": c["pid"],
             "t0": c["t0"], "t1": c["t1"],
             "pts": pts,
         })
@@ -154,7 +155,7 @@ def timed_points(events: list[dict]) -> dict[tuple[int, int], list[tuple[float, 
     for e in events:
         if e.get("type") != "touch":
             continue
-        a = e["action"].replace("ACTION_", "")
+        a = e["action"].replace("ACTION_", "").split("(")[0]
         ids, n = e["ids"], len(e["ids"])
         if a in ("DOWN", "POINTER_DOWN"):
             i = e.get("index", 0)
@@ -193,7 +194,7 @@ def replay_data(events: list[dict]) -> dict:
         for s in st:
             cands = by_t0.get(s["t0"], [])
             pts = min(cands, key=lambda p: abs(p[0][0] - s["pts"][0][0]) + abs(p[0][1] - s["pts"][0][1])) if cands else []
-            rows.append({k: s[k] for k in ("kind", "keys", "hand", "gesture", "gap")} |
+            rows.append({k: s[k] for k in ("kind", "keys", "hand", "gesture", "gap", "pid")} |
                         {"p": [[round(x), round(y), t - base] for x, y, t in pts]})
         out.append({"index": a["index"], "attempt": a["attempt"], "text": a["text"],
                     "reason": a["reason"], "strokes": rows})
@@ -201,12 +202,60 @@ def replay_data(events: list[dict]) -> dict:
     return {"w": lay["viewW"], "h": lay["viewH"], "keys": keys, "attempts": out}
 
 
+LETTERS = set("abcdefghijklmnopqrstuvwxyz'")
+
+
+def lab_data(events: list[dict]) -> dict:
+    """Stream lab input: each attempt cut into chunks at hard edges, strokes with timed points.
+
+    Hard edges, as the user types them: a space tap ends a word, two space taps in a row are a
+    period, a slide from v (or a key beside it) onto the space bar is a comma, a slide up from Enter is a question mark.
+    """
+    rd = replay_data(events)
+    out = []
+    for a in rd["attempts"]:
+        chunks, cur = [], []
+        st = a["strokes"]
+        i = 0
+        while i < len(st):
+            s = st[i]
+            k = s["keys"]
+            punct = None
+            if s["kind"] == "tap" and k == "␣":
+                punct = " "
+                if i + 1 < len(st) and st[i + 1]["kind"] == "tap" and st[i + 1]["keys"] == "␣":
+                    punct, i = ".", i + 1
+            elif s["kind"] == "swipe" and k[:1] in "cvbn" and k.endswith("␣"):
+                punct = ","
+            elif s["kind"] == "swipe" and k.startswith("#10"):
+                punct = "?"
+            if punct:
+                chunks.append({"punct": punct, "strokes": cur})
+                cur = []
+            elif s["kind"] == "tap" and k not in LETTERS:
+                print(f"  {a['index'] + 1}.{a['attempt']}: skipped a tap on {k!r}", file=sys.stderr)
+            else:
+                code = ord(k) if s["kind"] == "tap" else 0
+                cur.append({"swipe": s["kind"] == "swipe", "code": code, "right": s["pid"] == 1,
+                            "group": s["gesture"], "p": s["p"]})
+            i += 1
+        if cur:
+            chunks.append({"punct": "", "strokes": cur})
+        out.append({"id": f"{a['index'] + 1}.{a['attempt']}", "text": a["text"], "chunks": chunks})
+    return {"attempts": out}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("recording")
     ap.add_argument("--json", action="store_true", help="one JSON object per attempt, without raw points")
     ap.add_argument("--replay", metavar="OUT", help="write layout and timed strokes for the replay page")
+    ap.add_argument("--lab", metavar="OUT", help="write stream lab input (see TapSwipeStreamLab)")
     args = ap.parse_args()
+    if args.lab:
+        with open(args.lab, "w") as f:
+            json.dump(lab_data(load(args.recording)), f, separators=(",", ":"))
+        return
     if args.replay:
         with open(args.replay, "w") as f:
             json.dump(replay_data(load(args.recording)), f, separators=(",", ":"))

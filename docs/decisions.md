@@ -379,3 +379,20 @@ decoder is designed and tuned offline against these recordings before any keyboa
 Rejected: reuse the typing test. Its recordings show how the user types with today's auto space,
 which shapes how they type. Rejected: let the keyboard run and block the text with an input filter.
 The decoder would still run, cost time, and its state would drift from the empty field.
+
+## 2026-11-29. Stream lab: the decoder's score cannot compare different cuts
+
+Finding, not yet a decision. The stream lab ran the spaceless search on the user's first stream test,
+with the decoder's score for each run of strokes, as the segmenter does today. 108 of 128 words
+right. Nearly every error is a split ("a mother", "plot ting", "as it ting", "do or"). The join
+diagnosis shows why: for the same strokes, the decoder's score for the joined word is far below
+the sum of the pieces' scores, even when the joined word is its top candidate ("another" -2.7
+against "a" + "bother" 19.5; "sitting" -5.0 against "as" + "it" + "ting" 29.3). A tap read as an
+exact word pays no shape cost, and a lone tap far from a swipe's start costs the joined decode a
+lot. Raising the per-word cost from 2 to 6 changed no result. The segmenter's hand-set constants
+(TIE, LEAD_LETTER_COST, MIN_SPLIT_SWIPE_SCORE) patch the same problem.
+
+Planned: the decoder proposes words for each run, and one scorer judges every reading the same
+way: each stroke's fit to the letters given to it (tap distance to its key, swipe path against its
+letters, letters across two thumbs kept in time order) plus the language model. Rejected: tune
+more constants on top of the decoder's score. They would not carry over to other words.

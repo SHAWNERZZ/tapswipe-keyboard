@@ -6,13 +6,20 @@ drop a task. Date each Done entry.
 ## Now
 
 - **Spaceless stream decoding** (direction set 2026-11-29, see
-  `docs/decisions.md`). Step 1 done: "Stream test" records raw touches,
-  nothing typed. Waiting on the user: run it on the phone and send the
-  `streamtest-*.jsonl`. Step 2: offline search over the strokes (word
-  edges anywhere outside a gesture, decoder score + language model +
-  per-word cost), scored on the recordings; report word accuracy, how
-  late words become final, time per stroke. Unknown: whether the closed
-  swipe decoder accepts a different previous word per call.
+  `docs/decisions.md`). Done: stream test, replay page, and the stream
+  lab (`tools/typing-sim/stream_lab.py`: `TapSwipeStreamSearch` with the
+  real decoder on the emulator). First result on the user's recording:
+  108/128 words (109 counting "tell", which the user really typed),
+  about 1 s per new group on the emulator. Main error: over-splitting
+  ("a mother", "plot ting", "as it ting"). Cause, from the join
+  diagnosis: the decoder scores the joined strokes far below the sum of
+  the pieces ("another" -2.7 against "a" + "bother" 19.5; "splitting"
+  -30.6 against 27.0), so its scores are not comparable across
+  different cuts. Raising the word cost from 2 to 6 changed nothing.
+  Next: use the decoder only to propose words per run, and score every
+  reading with one fit that counts each stroke once (tap distance to
+  its letter, swipe path against its letters, as simlib/align.py does)
+  plus the language model.
 
 - **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
   "Learned from your typing" screen; the next highest was 38. 65535 is
