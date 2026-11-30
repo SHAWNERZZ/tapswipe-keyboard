@@ -419,6 +419,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
 
         // Stream lab: decodes stream test recordings on request. Debug builds only.
         if (BuildConfig.DEBUG) org.futo.inputmethod.latin.tapswipe.TapSwipeStreamLab.register(this)
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.attach(this)
 
         Subtypes.addDefaultSubtypesIfNecessary(this)
 
@@ -700,6 +701,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         imeManager.onStartInput()
         latinIMELegacy.onStartInputView(info, restarting)
         org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.onStartInputView(this, info)
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onStartInputView(info)
         lifecycleScope.launch { uixManager.showUpdateNoticeIfNeeded() }
         updateColorsIfDynamicChanged()
         uixManager.updateEmojiTranslationsIfNeeded()
@@ -708,6 +710,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         latinIMELegacy.onFinishInputView(finishingInput)
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onFinishInputView()
         org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.onFinishInputView()
         uixManager.onInputFinishing()
         imeManager.onFinishInput()
@@ -755,6 +758,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             candidatesEnd
         )
 
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onUpdateSelection(candidatesStart)
         latinIMELegacy.onUpdateSelection(
             oldSelStart,
             oldSelEnd,

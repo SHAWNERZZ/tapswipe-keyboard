@@ -410,6 +410,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.onKeyboardSet(
                 this, keyboard, getVerticalCorrection());
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onKeyboardSet(keyboard);
         PointerTracker.setKeyDetector(mKeyDetector);
         mMoreKeysKeyboardCache.clear();
 
@@ -742,6 +743,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 postInvalidateOnAnimation();
                 return true;
             }
+        }
+        // Spaceless typing takes gestures that start on a letter key. See TapSwipeSpaceless.
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.getEnabled()
+                && org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onTouch(this, event)) {
+            if (mCaptureInk == null) {
+                final float density = getResources().getDisplayMetrics().density;
+                mCaptureInk = new org.futo.inputmethod.latin.tapswipe.CaptureInk(0xFF4C8DF6, 3f * density);
+            }
+            mCaptureInk.add(event);
+            postInvalidateOnAnimation();
+            return true;
         }
         if (mNonDistinctMultitouchHelper != null) {
             if (event.getPointerCount() > 1 && mTimerHandler.isInKeyRepeat()) {

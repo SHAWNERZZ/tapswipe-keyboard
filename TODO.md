@@ -5,19 +5,19 @@ drop a task. Date each Done entry.
 
 ## Now
 
-- **Spaceless stream decoding** (direction set 2026-11-29, see
-  `docs/decisions.md`). Stream lab: 234/246 words (95.1%) over both
-  stream tests (final attempts), about 160 ms per new group on the
-  emulator (about 35 ms on the phone). Run both with
-  `bash tools/typing-sim/stream_both.sh NAME [stream_lab args]`.
-  Left: double letters typed as two strokes ("sitting", "splitting",
-  "smaller", "seemed", "simplest"): joined paths lose them and the
-  decoder never offers the word. A same-key double-letter rule fixed
-  "apples" and "soon" but broke "meeting ran" (same key across a word
-  edge). Next options: (a) a lexicon search over strokes that treats
-  two strokes on one key as a double letter, instead of relying on the
-  decoder's candidates; (b) build the current search into the keyboard
-  behind a setting and test live.
+- **Spaceless typing: phone test** (built 2026-11-30, setting "Spaceless
+  typing (experimental)", off by default). TapSwipeSpaceless takes
+  gestures that start on a letter key; every other key works as before
+  and first commits the open words. Replays of both stream tests on the
+  emulator give the lab's text (234/246). Known gaps: double letters
+  typed as two strokes ("sit tying"), no learning from spaceless words
+  (the personal history does not see them), no long-press on letter
+  keys, no suggestion strip or correction chips for spaceless words, the
+  gesture trail is the plain blue trace, not FUTO's. Waiting on the
+  user's phone test.
+- **Spaceless: double letters.** A lexicon search over the strokes that
+  reads two strokes on one key as a double letter, beside the decoder's
+  candidates. A same-key rule alone broke "meeting ran" (2026-11-30).
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

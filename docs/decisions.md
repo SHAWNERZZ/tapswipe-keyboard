@@ -443,3 +443,22 @@ the settings from the first. Over both tests, final attempts only:
 
 Left: words with a double letter typed as two strokes. The decoder learned from swipes, which pass
 a double letter once, so it does not offer "sitting" or "smaller" for those strokes at all.
+
+## 2026-11-30. Spaceless typing in the keyboard: beside InputLogic, not inside it
+
+Decision: TapSwipeSpaceless takes every gesture that starts on a letter key, before PointerTracker
+and InputLogic see it, and shows its reading as composing text through the InputConnection. Every
+other key goes through the keyboard as before; a key that types a character first commits the open
+words. Backspace with words open removes the last stroke group. The slide from c, v, b or n onto
+the space bar types a comma. The scorer moved out of the lab into TapSwipeStreamScorer, so the
+keyboard and the lab score alike (234 of 246 in both).
+
+Rejected: building it into InputLogic's TapSwipe session, auto space and segmenter. InputLogic is
+over 3,000 lines of interlocking modes (peck, auto space, bursts, rejoin, correction chips), and
+spaceless typing replaces most of them; threading a second mode through all of it would be slow to
+build and easy to break. The cost of the side path: no learning, suggestions or long-press on
+letters yet.
+
+Found on the way: on the emulator a read takes about 250 ms, so reads queued up and the commit at
+the space took an old reading ("We should talk a"). Fixed by skipping reads that a newer group
+replaces, and by reading once more at commit when the last read missed strokes.

@@ -110,6 +110,8 @@ object TapSwipeStreamLab {
         // Two neighbouring pieces that join into a known word ("split" + "ting") also offer the
         // joined word: the pieces' shape, the joined word's language score.
         val compounds = tune.optBoolean("compounds", false)
+        // Score with the keyboard's own TapSwipeStreamScorer instead of the experiments below.
+        val useScorer = tune.optBoolean("useScorer", false)
         val known = if (oovCost > 0f || compounds) vocabulary(dict.context) else emptySet()
         fun isKnown(w: String) = w.lowercase() in known
         val geometry = SwipeDecoderDictionary.timingGeometry()
@@ -304,9 +306,13 @@ object TapSwipeStreamLab {
                             out.sortedByDescending { it.second }.distinctBy { it.first.lowercase() }
                         }
                 }
+                val prod = if (useScorer) TapSwipeStreamScorer(dict).also { sc ->
+                    for (g in 0 until bounds.size - 1) sc.addGroup(strokes.subList(bounds[g], bounds[g + 1])
+                        .map { TapSwipeStreamScorer.Stroke(it.swipe, it.code, it.right, it.group, it.seg) })
+                } else null
                 val perUnit = JSONArray()
                 var lastMark = System.nanoTime()
-                val best = TapSwipeStreamSearch.search(groups, context.takeLast(3), scorer) { j, kept ->
+                val best = TapSwipeStreamSearch.search(groups, context.takeLast(3), prod ?: scorer) { j, kept ->
                     val now = System.nanoTime()
                     perUnit.put(JSONObject()
                         .put("unit", j)
@@ -374,7 +380,7 @@ object TapSwipeStreamLab {
             .put("doubleCost", doubleCost.toDouble()).put("tapMissCost", tapMissCost.toDouble()).put("tapTopK", tapTopK)
             .put("dedupeTaps", dedupeTaps).put("unexpectedCost", unexpectedCost.toDouble())
             .put("bothWays", bothWays).put("oovCost", oovCost.toDouble()).put("compounds", compounds).put("carryContext", carryContext)
-            .put("properCost", properCost.toDouble()).put("tapLm", tapLm.toDouble()).put("tapLen", tapLen.toDouble())
+            .put("useScorer", useScorer).put("properCost", properCost.toDouble()).put("tapLm", tapLm.toDouble()).put("tapLen", tapLen.toDouble())
             .put("fitLm", (fit[3] * fit[2] - fit[4] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
             .put("fitLen", (fit[4] * fit[0] - fit[3] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
             .put("scoring", "a=${scoring.alpha} b=${scoring.beta} g=${scoring.gamma} l=${scoring.lambda}"))

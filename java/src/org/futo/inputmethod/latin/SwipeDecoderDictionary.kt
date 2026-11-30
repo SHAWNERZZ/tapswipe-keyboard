@@ -339,6 +339,12 @@ val TapSwipeAutoSplitSetting =
  * [TapSwipeAutoSpaceDelaySetting] after the last lift. See [org.futo.inputmethod.latin.tapswipe.TapSwipeAutoSpace].
  * Off by default. Work in progress.
  */
+/**
+ * Spaceless typing (experimental): taps and swipes with no spaces; the keyboard finds the words and
+ * the spaces over the whole stretch. See TapSwipeSpaceless. Off by default.
+ */
+val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_spaceless"), false)
+
 /** Experimental: a short swipe at either end of a burst may be a word of its own. Off. */
 val TapSwipeShortSwipeSplitSetting =
     SettingsKey(booleanPreferencesKey("tapswipe_short_swipe_split"), false)

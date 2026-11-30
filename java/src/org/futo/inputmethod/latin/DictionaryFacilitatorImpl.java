@@ -260,7 +260,25 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
         }
     }
 
+    /** The newest facilitator, for spaceless typing, which runs the swipe decoder itself. */
+    private static java.lang.ref.WeakReference<DictionaryFacilitatorImpl> sLatest;
+
+    /**
+     * Spaceless typing (TapSwipeSpaceless) decodes without going through getSuggestions, which is
+     * where the swipe decoder's layout, word lists and their weights are normally applied. This
+     * applies them. Cheap when nothing changed. Returns whether the decoder can run.
+     */
+    public static boolean prepareSwipeDecoder(final Keyboard keyboard) {
+        final DictionaryFacilitatorImpl f = sLatest == null ? null : sLatest.get();
+        if (f == null || swipeDecoderDictionary == null || keyboard == null) return false;
+        SwipeDecoderDictionary.updateKeyboard(keyboard);
+        f.updateSwipeLayoutAndDictsIfNeeded(Settings.getInstance().getCurrent(), keyboard);
+        SwipeDecoderDictionary.Companion.setAppliedTrieWeights(f.getTrieWeights());
+        return SwipeDecoderDictionary.canBeUsed();
+    }
+
     public DictionaryFacilitatorImpl() {
+        sLatest = new java.lang.ref.WeakReference<>(this);
     }
 
     @Override

@@ -38,6 +38,7 @@ import org.futo.inputmethod.latin.TapSwipeWpmSetting
 import org.futo.inputmethod.latin.TapSwipePeckCadenceSetting
 import org.futo.inputmethod.latin.TapSwipeAutoSpaceSetting
 import org.futo.inputmethod.latin.TapSwipeShortSwipeSplitSetting
+import org.futo.inputmethod.latin.TapSwipeSpacelessSetting
 import org.futo.inputmethod.latin.TapSwipeAutoSpaceDelaySetting
 import org.futo.inputmethod.latin.uix.settings.SettingSlider
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -297,6 +298,12 @@ val TapSwipeAutoSpacingMenu = UserSettingsMenu(
             subtitle = R.string.tapswipe_settings_auto_split_subtitle,
             setting = TapSwipeAutoSplitSetting,
             icon = { Icon(painterResource(R.drawable.scissors), contentDescription = null) }
+        ),
+        userSettingToggleDataStore(
+            title = R.string.tapswipe_settings_spaceless,
+            subtitle = R.string.tapswipe_settings_spaceless_subtitle,
+            setting = TapSwipeSpacelessSetting,
+            icon = { Icon(painterResource(R.drawable.auto_space), contentDescription = null) }
         ),
         userSettingToggleDataStore(
             title = R.string.tapswipe_settings_short_swipe_split,
