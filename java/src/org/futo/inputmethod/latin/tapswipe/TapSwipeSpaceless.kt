@@ -78,6 +78,11 @@ object TapSwipeSpaceless {
     /** The cursor is inside existing text: letters type normally, for fixing words. */
     private var editing = false
     private var spaceStartY = 0f
+    /** Where and with which pointer the current touch began, for handing a held key back. */
+    private var downX = 0f
+    private var downY = 0f
+    private var downPointer = 0
+    private var holdTask: Runnable? = null
     private var spaceKeyHeight = 0
     private var viewRef: WeakReference<MainKeyboardView>? = null
     private var showWpm = false
@@ -190,15 +195,23 @@ object TapSwipeSpaceless {
                         Mode.PASS
                     }
                 }
+                cancelHold()
+                downX = e.x; downY = e.y; downPointer = e.getPointerId(e.actionIndex)
                 when (mode) {
                     Mode.STREAM -> { open.clear(); finished.clear(); track(e, e.actionIndex, true) }
                     Mode.DELETE -> popGroup()
                     Mode.SPACE -> { spaceStartY = e.y; spaceKeyHeight = key?.height ?: 100 }
                     else -> {}
                 }
+                if (mode != Mode.PASS) armHold(view, key?.width?.toFloat() ?: 100f)
                 return mode != Mode.PASS
             }
         }
+        // A second finger, or a finger that moves, is not a hold.
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN || e.actionMasked == MotionEvent.ACTION_UP ||
+            e.actionMasked == MotionEvent.ACTION_CANCEL) cancelHold()
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && holdTask != null &&
+            Math.hypot((e.x - downX).toDouble(), (e.y - downY).toDouble()) > holdSlop) cancelHold()
         return when (mode) {
             Mode.PASS -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; false }
             Mode.DELETE -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; true }
@@ -214,6 +227,40 @@ object TapSwipeSpaceless {
             Mode.STREAM -> { stream(view, keyboard, e); true }
             Mode.NONE -> false
         }
+    }
+
+    private var holdSlop = 40f
+
+    private fun cancelHold() {
+        holdTask?.let { main.removeCallbacks(it) }
+        holdTask = null
+    }
+
+    /**
+     * Spaceless typing takes the touch from the moment a finger lands, so the keyboard never starts
+     * its long-press timer. A finger that stays put for the keyboard's long-press time is not a tap
+     * or a swipe: the open words are committed, and the keyboard is given the touch as a fresh press
+     * at the same spot, so a long press (accents, symbols, holding delete, the space bar) works.
+     */
+    private fun armHold(view: MainKeyboardView, keyWidth: Float) {
+        holdSlop = keyWidth * 0.35f
+        val timeout = org.futo.inputmethod.latin.settings.Settings.getInstance().current.mKeyLongpressTimeout.toLong()
+        val task = Runnable {
+            holdTask = null
+            if (mode == Mode.NONE || mode == Mode.PASS) return@Runnable
+            val wasStream = mode == Mode.STREAM
+            if (wasStream && open.size != 1) return@Runnable
+            if (stretchOpen) commitStretch()
+            open.clear(); finished.clear()
+            mode = Mode.PASS
+            val now = SystemClock.uptimeMillis()
+            val props = arrayOf(MotionEvent.PointerProperties().apply { id = downPointer; toolType = MotionEvent.TOOL_TYPE_FINGER })
+            val coords = arrayOf(MotionEvent.PointerCoords().apply { x = downX; y = downY; pressure = 1f; size = 1f })
+            val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+            try { view.processMotionEvent(down) } finally { down.recycle() }
+        }
+        holdTask = task
+        main.postDelayed(task, timeout)
     }
 
     private fun isLetter(code: Int) = code == '\''.code || (code in 'a'.code..'z'.code) || (code in 'A'.code..'Z'.code)

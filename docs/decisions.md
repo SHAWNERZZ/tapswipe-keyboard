@@ -491,3 +491,16 @@ before the first letter if the text ends in a letter. A space or punctuation end
 spaceless typing resumes. A second press cancels. Same one-word scope as before the redesign.
 
 Rejected: a pause or slow-tap trigger. The stream tests have 1.3 to 1.6 s pauses inside sentences.
+
+## 2026-11-30. Spaceless typing: long press
+
+Spaceless typing took every touch that began on a letter, the delete key or the space bar (with
+words open), so the keyboard never started its long-press timer, and holding a key did nothing.
+Now a finger that stays within a third of a key for the keyboard's own long-press time hands the
+touch back: the open words are committed, and the keyboard gets a fresh press at the same spot.
+Holding a letter gives its popup (the top-row digits, accents), holding delete repeats, holding
+the space bar opens the language menu. A second finger or any real movement cancels the hold, so
+slow swipes still work.
+
+Rejected: passing every touch to the keyboard as well and discarding its output. It would type
+the letters twice.
