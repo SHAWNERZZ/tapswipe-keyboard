@@ -345,6 +345,12 @@ val TapSwipeAutoSplitSetting =
  */
 val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_spaceless"), false)
 
+/**
+ * Spaceless typing: how many of the newest words the search may still change. Older words are final
+ * and leave the search. 0 reads the whole stretch (the whole sentence) every time.
+ */
+val TapSwipeSpacelessWindowSetting = SettingsKey(intPreferencesKey("tapswipe_spaceless_window"), 5)
+
 /** Experimental: a short swipe at either end of a burst may be a word of its own. Off. */
 val TapSwipeShortSwipeSplitSetting =
     SettingsKey(booleanPreferencesKey("tapswipe_short_swipe_split"), false)

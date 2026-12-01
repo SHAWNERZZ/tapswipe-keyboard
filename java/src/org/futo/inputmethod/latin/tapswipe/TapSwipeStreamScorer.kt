@@ -40,6 +40,8 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
     var decodes = 0
         private set
+    var apostropheRuns = 0
+        private set
 
     val groupCount: Int get() = bounds.size - 1
 
@@ -54,6 +56,21 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         if (group.isEmpty()) return
         strokes.addAll(group)
         bounds.add(strokes.size)
+    }
+
+    /**
+     * Removes the first [n] groups: their words are final, and the search no longer reads them. The
+     * cached decodes are keyed by group index, so they are dropped. Predictions stay: they are
+     * keyed by the words before, not by index.
+     */
+    fun dropLeadingGroups(n: Int) {
+        val k = minOf(n, groupCount)
+        if (k <= 0) return
+        val cut = bounds[k]
+        repeat(cut) { strokes.removeAt(0) }
+        val rest = bounds.drop(k).map { it - cut }
+        bounds.clear(); bounds.addAll(rest)
+        cache.clear()
     }
 
     /** Removes the last group, and the decodes that used it. */
@@ -77,16 +94,33 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val tapsOnly = part.none { it.swipe }
         val hasTap = part.any { !it.swipe }
         decodes++
-        val raw = dict.labRecognize(joined(left), joined(right), context, if (hasTap) TAP_TOP_K else 4)
+        // A path through the apostrophe key, or a tap on it, is deliberate (the old fix in
+        // SwipeDecoderDictionary, 2026-11-12). The language model rates contractions as nearly
+        // impossible ("I'm" about -12, "in" about +7), so ask for more candidates, decode again with
+        // no context to keep contractions in the list, and penalize readings without an apostrophe.
+        val half = SwipeDecoderDictionary.normalizedKeyHalfExtent()
+        val apostrophe = half != null && TapSwipeApostrophe.visited(
+            part.map { it.seg.x to it.seg.y }, SwipeDecoderDictionary.normalizedKeyPosition('\''.code),
+            half[0] * 2f, half[1] * 2f)
+        if (apostrophe) apostropheRuns++
+        val topK = if (apostrophe) 8 else if (hasTap) TAP_TOP_K else 4
+        var raw = dict.labRecognize(joined(left), joined(right), context, topK)
+        if (apostrophe) {
+            decodes++
+            val plain = dict.labRecognize(joined(left), joined(right), emptyList(), topK)
+            if (plain != null && plain.any { it.word.contains('\'') }) raw = plain
+        }
         val tapSets = part.filter { !it.swipe }
             .map { SwipeDecoderDictionary.nearLetters(it.seg.x[0], it.seg.y[0]) + it.letter }
         val out = ArrayList<Pair<String, Float>>()
         raw?.forEach {
             // A run of taps types one letter per tap: the decoder reads a lone tap on s as "as".
-            if (tapsOnly && it.word.count { ch -> ch != '\'' } != part.size) return@forEach
+            // An apostrophe is also a tap when it is tapped; the decoder may supply it unasked.
+            if (tapsOnly && it.word.count { ch -> ch != '\'' } != part.count { st -> st.letter != '\'' }) return@forEach
             val unknown = it.word.lowercase() !in known
             val score = it.score + LM * (LM_WEIGHT - 1f) * it.lmScore -
-                (if (unknown) UNKNOWN_WORD_COST else 0f) - TAP_MISS_COST * skippedTaps(it.word, tapSets)
+                (if (unknown) UNKNOWN_WORD_COST else 0f) - TAP_MISS_COST * skippedTaps(it.word, tapSets) -
+                (if (apostrophe && !it.word.contains('\'')) TapSwipeApostrophe.PENALTY else 0f)
             out.add(it.word to score)
         }
         if (tapsOnly) exactTapped(part, context)?.let { out.add(it) }

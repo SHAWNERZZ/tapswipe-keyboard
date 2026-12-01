@@ -504,3 +504,23 @@ slow swipes still work.
 
 Rejected: passing every touch to the keyboard as well and discarding its output. It would type
 the letters twice.
+
+## 2026-12-01. Spaceless typing: rolling word window, apostrophe, speed
+
+- Rolling window (setting "Spaceless: words kept open", default 5, 0 = whole sentence). After each
+  reading, words older than the newest N are final: they stay on screen, their groups leave the
+  scorer, and they become context. A backspace with every group already final is an ordinary
+  backspace. On the user's two stream tests, replayed live on the emulator, 5 words and the whole
+  sentence gave the same text, so the window costs nothing there. The aim is the user's
+  observation that early words are right and then change later in a long sentence. It does not
+  make a read cheaper: the cost of a read is the decodes for the new group, not the sentence length.
+- Apostrophe: spaceless typing had lost the old fix (2026-11-12). Restored in TapSwipeStreamScorer:
+  a path or tap in the apostrophe zone asks for 8 candidates, decodes again with no context so
+  contractions stay in the list, and charges 6 to readings without an apostrophe. The tap-run
+  letter check now counts a tapped apostrophe as a stroke. "I'm", "it's", "I'll", "don't", "we're"
+  and "can't" read right as swipes; "I'm" and "don't" as taps.
+- Speed: a read costs about 13 decodes per new group (6 starts x 2 contexts). Live, strokes arrive
+  faster than reads finish on the emulator, so one read covered several groups (1.5 to 3 s) and the
+  commit at the space took an old reading. Cut to 6 groups per word (was 7): lab accuracy equal,
+  116 ms per group against 135. With 1 context per unit it was 70 ms but lost "if" (read as "of"),
+  so 2 stays.

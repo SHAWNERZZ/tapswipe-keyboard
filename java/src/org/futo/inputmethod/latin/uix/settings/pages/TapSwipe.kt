@@ -39,6 +39,7 @@ import org.futo.inputmethod.latin.TapSwipePeckCadenceSetting
 import org.futo.inputmethod.latin.TapSwipeAutoSpaceSetting
 import org.futo.inputmethod.latin.TapSwipeShortSwipeSplitSetting
 import org.futo.inputmethod.latin.TapSwipeSpacelessSetting
+import org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting
 import org.futo.inputmethod.latin.TapSwipeAutoSpaceDelaySetting
 import org.futo.inputmethod.latin.uix.settings.SettingSlider
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -305,6 +306,21 @@ val TapSwipeAutoSpacingMenu = UserSettingsMenu(
             setting = TapSwipeSpacelessSetting,
             icon = { Icon(painterResource(R.drawable.auto_space), contentDescription = null) }
         ),
+        UserSetting(
+            name = R.string.tapswipe_settings_spaceless_window,
+            subtitle = R.string.tapswipe_settings_spaceless_window_subtitle,
+            visibilityCheck = { useDataStoreValue(TapSwipeSpacelessSetting) }
+        ) {
+            SettingSlider(
+                title = stringResource(R.string.tapswipe_settings_spaceless_window),
+                subtitle = stringResource(R.string.tapswipe_settings_spaceless_window_subtitle),
+                setting = TapSwipeSpacelessWindowSetting,
+                range = 0.0f..12.0f,
+                transform = { it.roundToInt() },
+                indicator = { if (it == 0) "Whole sentence" else "$it words" },
+                steps = 11
+            )
+        },
         userSettingToggleDataStore(
             title = R.string.tapswipe_settings_short_swipe_split,
             subtitle = R.string.tapswipe_settings_short_swipe_split_subtitle,

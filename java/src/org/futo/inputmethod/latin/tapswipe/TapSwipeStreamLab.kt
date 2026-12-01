@@ -51,6 +51,14 @@ object TapSwipeStreamLab {
         val peckFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.PECK_TOGGLE")
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(peck, peckFilter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(peck, peckFilter)
+        val win = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                TapSwipeSpaceless.wordWindow = intent.getIntExtra("n", 5)
+            }
+        }
+        val winFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_WINDOW")
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(win, winFilter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(win, winFilter)
         val filter = IntentFilter(ACTION)
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(receiver, filter)

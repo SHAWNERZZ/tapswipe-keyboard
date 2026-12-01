@@ -92,10 +92,20 @@ object TapSwipeSpaceless {
     private var wpmCounted = 0
 
     // ---- Worker state ----
+    /**
+     * Words kept final out of the rolling window, in order, and the groups they came from (dropped
+     * from the scorer). The search reads only the newest [wordWindow] words.
+     */
+    private val frozen = ArrayList<String>()
     private var scorer: TapSwipeStreamScorer? = null
     private var latest = ""
     /** How many groups [latest] read. */
     private var latestGroups = 0
+
+    /** How many of the newest words the search may still change. 0 reads the whole stretch. */
+    @Volatile
+    @JvmStatic
+    var wordWindow = 5
 
     @JvmStatic
     fun attach(ime: InputMethodService) {
@@ -108,6 +118,7 @@ object TapSwipeSpaceless {
         val on = try { DataStoreHelper.getSetting(TapSwipeSpacelessSetting) } catch (e: Exception) { false }
         enabled = on && info != null && plainText(info.inputType)
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
+        wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 5 }
         editing = false
     }
 
@@ -381,6 +392,7 @@ object TapSwipeSpaceless {
         val gen = ++generation
         worker.execute {
             scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
+            frozen.clear()
             latest = ""
             latestGroups = 0
             if (scorer == null) Log.w(TAG, "no swipe decoder yet (gen $gen)")
@@ -398,8 +410,17 @@ object TapSwipeSpaceless {
         }
         val kb = imeKeyboard()
         worker.execute {
-            scorer?.popGroup()
-            if (gen == generation) decode(gen, kb)
+            if (scorer?.popGroup() == true) {
+                if (gen == generation) decode(gen, kb)
+            } else {
+                // Every group left is already final: backspace is an ordinary backspace.
+                main.post {
+                    if (gen == generation) {
+                        commitStretch()
+                        viewRef?.get()?.typeKeyForSpaceless(Constants.CODE_DELETE)
+                    }
+                }
+            }
         }
     }
 
@@ -409,11 +430,25 @@ object TapSwipeSpaceless {
         try {
             if (!DictionaryFacilitatorImpl.prepareSwipeDecoder(kb)) return
             val started = SystemClock.uptimeMillis()
-            val best = TapSwipeStreamSearch.search(sc.groups(), contextWords, sc).firstOrNull() ?: return
-            latest = format(best.words)
+            val best = TapSwipeStreamSearch.search(sc.groups(), (contextWords + frozen).takeLast(3), sc)
+                .firstOrNull() ?: return
+            var words = best.words
+            // Rolling window: words older than the newest few are final. They stay on screen, but
+            // their strokes leave the search, so a late stroke cannot change them and a read costs
+            // the same at any sentence length.
+            val real = words.indices.filter { words[it].isNotEmpty() }
+            val window = wordWindow
+            if (window > 0 && real.size > window) {
+                val keep = real.size - window
+                val lastFrozen = real[keep - 1]
+                frozen.addAll(real.take(keep).map { words[it] })
+                sc.dropLeadingGroups(best.spans[lastFrozen][1])
+                words = words.drop(lastFrozen + 1)
+            }
+            latest = format(frozen + words)
             latestGroups = sc.groupCount
             val text = latest
-            if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms: $text")
+            if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
             main.post { if (gen == generation && stretchOpen) show(text) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
@@ -480,7 +515,7 @@ object TapSwipeSpaceless {
         nextGroup = 0
         shown = ""
         generation++
-        worker.execute { scorer = null; latest = ""; latestGroups = 0 }
+        worker.execute { scorer = null; frozen.clear(); latest = ""; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

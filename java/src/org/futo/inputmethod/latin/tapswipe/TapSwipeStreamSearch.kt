@@ -21,7 +21,7 @@ package org.futo.inputmethod.latin.tapswipe
  * [SKIP_TAP_COST]: a stray tap should not force a wrong word.
  */
 object TapSwipeStreamSearch {
-    @JvmField var MAX_UNITS = 7
+    @JvmField var MAX_UNITS = 6
     @JvmField var BEAM = 8
     @JvmField var WORD_COST = 12f
     @JvmField var SKIP_TAP_COST = 10f
