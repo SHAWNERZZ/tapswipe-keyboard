@@ -70,7 +70,20 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         repeat(cut) { strokes.removeAt(0) }
         val rest = bounds.drop(k).map { it - cut }
         bounds.clear(); bounds.addAll(rest)
+        // Renumber the cached decodes instead of dropping them: a run that starts after the cut is
+        // the same strokes under a new index. Clearing the cache made every freeze cost a full
+        // re-decode of the window (60 to 150 decodes a read).
+        val kept = HashMap<String, List<Pair<String, Float>>>()
+        for ((key, value) in cache) {
+            val a = key.indexOf(':')
+            val b = key.indexOf(':', a + 1)
+            val from = key.substring(0, a).toInt()
+            if (from < k) continue
+            val to = key.substring(a + 1, b).toInt()
+            kept["${from - k}:${to - k}${key.substring(b)}"] = value
+        }
         cache.clear()
+        cache.putAll(kept)
     }
 
     /** Removes the last group, and the decodes that used it. */

@@ -524,3 +524,16 @@ the letters twice.
   commit at the space took an old reading. Cut to 6 groups per word (was 7): lab accuracy equal,
   116 ms per group against 135. With 1 context per unit it was 70 ms but lost "if" (read as "of"),
   so 2 stays.
+
+## 2026-12-02. Spaceless: the window cleared the decode cache (regression)
+
+The user reported that reads get slow as a sentence gets longer. Cause, from the per-read decode
+counts on a replay: once the 5-word window was full, every freeze called `cache.clear()` in
+`TapSwipeStreamScorer.dropLeadingGroups`, so the next read re-decoded the whole window, 60 to 150
+decodes (1.5 to 2.7 s on the emulator) against about 12 for a new group. The whole-sentence mode
+never cleared the cache, so the window made long sentences slower, not faster. Fix: renumber the
+cached decodes by the number of groups dropped (a run after the cut is the same strokes). Same
+replay: 10 to 35 decodes a read, p90 573 ms against 1709, max 1296 ms against 3871, same text.
+
+Left: a read still spikes (about 1.3 s on the emulator) when the best reading changes upstream, so
+the contexts of later runs change and miss the cache.
