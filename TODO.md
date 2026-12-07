@@ -5,22 +5,16 @@ drop a task. Date each Done entry.
 
 ## Now
 
-- **Spaceless typing: polish round (2026-12-06, user's list).** Done and
+- **Spaceless typing: polish round (2026-12-06/07, user's list).** Done,
   tested on the emulator: writes through FUTO's connection (phantom space
   before digits and quotes, shift state, no stray underline); frozen
   words committed for real; spaceless works between words mid-text, fixing
   mode only inside a word; suggestion strip offers choices for the last
-  open word, a pick replaces only it. Built, not yet tested on a device
-  (the emulator kept crashing under server load): learning from spaceless
-  commits, unknown-word check against the main dictionary ("yup" is not in
-  the swipe LM's list), personal bonus and a capital-word cost in the
-  scorer. Measured and dropped: swipe start/end anchors (226/246 against
-  232). Open: "yup" and double letters typed as two strokes. Joining a
-  run's strokes into one path loses them; decoding runs with taps apart
-  reads "yup" and "sitting" right but is worse overall (ap1). Testing the
-  union (better score of joined and apart) when the emulator runs.
-- **Spaceless: double letters.** See above; also "good" swiped reads "God"
-  in some contexts (personal bonus and capital cost should help).
+  open word; learning from spaceless commits; unknown-word check against
+  the main dictionary; personal bonus; "yup" and double letters (union of
+  joined and apart decodes for runs up to 3 strokes, double-letter bonus):
+  236/246 in the lab. Waiting on the user's phone test, especially speed
+  (reads are slower: emulator median 400 ms against 250).
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

@@ -577,16 +577,22 @@ object TapSwipeSpaceless {
     private fun commitStretch(phantomSpace: Boolean = true) {
         if (!stretchOpen) return
         val kb = imeKeyboard()
-        val text = try {
-            // Queued after every stroke, so it sees them all. If the last read skipped some, read now.
+        // Queued after every stroke, so it sees them all. If the last read skipped some, read now.
+        // Pending frozen words and the open words come from the same reading, so they are taken
+        // together on the worker.
+        val all = try {
             worker.submit<String> {
                 val sc = scorer
                 if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
-                latest
-            }.get(1500, TimeUnit.MILLISECONDS)
-        } catch (e: Exception) { shown }
+                pendingCommit.getAndSet("") + latest
+            }.get(3000, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            // The read did not finish in time: commit what is on screen. Words that froze since
+            // are still part of it, so the pending ones are dropped, or they would appear twice.
+            pendingCommit.set("")
+            shown
+        }
         val gen = ++generation
-        val all = pendingCommit.getAndSet("") + text
         val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
         if (il != null) il.spacelessCommit(all, "", phantomSpace && all.isNotEmpty())
         else ime()?.currentInputConnection?.let { it.setComposingText(all, 1); it.finishComposingText() }

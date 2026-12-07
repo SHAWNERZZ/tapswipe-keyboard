@@ -574,3 +574,37 @@ commit clears the strip, so a stale choice cannot be picked.
 
 Rejected: letting FUTO compute suggestions for the composing text. It treats the whole open stretch
 as one word, which is the problem the user reported.
+
+## 2026-12-07. Spaceless: "yup" and double letters
+
+Cause, from the decoder's own candidates: joining a run's strokes into one path (kept for speed,
+2026-11-30) loses what a tap and a swipe's start say. Tap y then swipe from u to p read "yo" joined
+and "yup" apart; taps s, i, t, t then a swipe of i-n-g read "putting" joined and "sitting" apart.
+Measured on both stream tests (246 words, lab, scorer as in the keyboard):
+
+| Variant | Words | ms per group (emulator) |
+|---|---|---|
+| joined (before) | 232 | 115 |
+| apart for every run with a tap | worse ("a mother", "Wes Gould") | 250 |
+| union (joined and apart, better score wins) | 235 | 350 |
+| double-letter bonus 3 | 234 | 120 |
+| union for runs of up to 3 strokes + bonus 3 | 236 | 165 |
+| same, up to 4 strokes | 236 | 200 |
+
+Kept the last but one. The double-letter bonus: one thumb hitting the same key twice in a row (tap
+then tap, tap then a swipe from that key, a swipe ending on it then a tap) gives words with that
+double letter +3, and offers the doubled form of a candidate when it is a known word ("son" ->
+"soon"). Only a bonus, never a cost, so a repeat across a word edge cannot hurt.
+
+Live on the emulator: "Yup that is good we were sitting some apples see you soon" came out right.
+
+Rejected: swipe start/end anchors in time order (226/246): two thumbs type letters slightly out of
+order ("asleep"), and a strict order fails them. Rejected: a cost for words outside the language
+model's top 400 predictions (2026-11-30).
+
+Found on the way: when the commit at a space timed out, it took the text on screen and also the
+pending frozen words, which were still part of that text, so they appeared twice ("moving in to a
+moving in to a"). Now a timeout commits only the text on screen; the wait is 3 s (was 1.5).
+
+Cost: reads are slower, median 400 ms against about 250 on the emulator, which is several times
+slower than the phone.

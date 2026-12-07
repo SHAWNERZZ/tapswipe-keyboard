@@ -120,7 +120,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // Runs with taps and more than one stroke: joining the strokes into one path loses that a
         // tap is exactly its key and where a swipe began (tap y then swipe from u to p read "yo";
         // apart it reads "yup"). TAP_RUNS_APART: 0 joined, 1 apart, 2 both (better score wins).
-        val mixed = hasTap && part.size > 1
+        val mixed = hasTap && part.size > 1 && part.size <= APART_MAX_STROKES
         var raw = if (mixed && TAP_RUNS_APART == 1) dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
             else dict.labRecognize(joined(left), joined(right), context, topK)
         if (mixed && TAP_RUNS_APART == 2) {
@@ -275,10 +275,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         /** Each tap the word has no letter for, in order. */
         @JvmField var TAP_MISS_COST = 8f
         /** Bonus for a word whose double letter matches a key hit twice in a row. 0 turns it off. */
-        @JvmField var DOUBLE_BONUS = 0f
+        @JvmField var DOUBLE_BONUS = 3f
+
+        /** Only runs of at most this many strokes are also decoded apart: apart decodes are slow. */
+        @JvmField var APART_MAX_STROKES = 3
 
         /** How runs that mix taps and other strokes are decoded: 0 joined, 1 apart, 2 both. */
-        @JvmField var TAP_RUNS_APART = 0
+        @JvmField var TAP_RUNS_APART = 2
 
         /** Each swipe start or end the word has no letter for, in order. */
         @JvmField var SWIPE_END_COST = 0f

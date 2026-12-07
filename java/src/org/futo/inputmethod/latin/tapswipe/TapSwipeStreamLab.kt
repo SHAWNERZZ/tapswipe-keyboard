@@ -134,8 +134,9 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.PROPER_COST = tune.optDouble("properCostScorer", 3.0).toFloat()
             TapSwipeStreamScorer.UNKNOWN_WORD_COST = tune.optDouble("unknownCost", 4.0).toFloat()
             TapSwipeStreamScorer.TAP_MISS_COST = tune.optDouble("tapMissCost", 8.0).toFloat()
-            TapSwipeStreamScorer.TAP_RUNS_APART = tune.optInt("tapRunsApart", 0)
-            TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 0.0).toFloat()
+            TapSwipeStreamScorer.TAP_RUNS_APART = tune.optInt("tapRunsApart", 2)
+            TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 3.0).toFloat()
+            TapSwipeStreamScorer.APART_MAX_STROKES = tune.optInt("apartMax", 3)
         }
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source
