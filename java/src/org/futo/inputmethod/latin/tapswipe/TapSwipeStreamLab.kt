@@ -129,6 +129,17 @@ object TapSwipeStreamLab {
         val compounds = tune.optBoolean("compounds", false)
         // Score with the keyboard's own TapSwipeStreamScorer instead of the experiments below.
         val useScorer = tune.optBoolean("useScorer", false)
+        if (useScorer) {
+            TapSwipeStreamScorer.SWIPE_END_COST = tune.optDouble("swipeEndCost", 0.0).toFloat()
+            TapSwipeStreamScorer.PROPER_COST = tune.optDouble("properCostScorer", 3.0).toFloat()
+            TapSwipeStreamScorer.UNKNOWN_WORD_COST = tune.optDouble("unknownCost", 4.0).toFloat()
+            TapSwipeStreamScorer.TAP_MISS_COST = tune.optDouble("tapMissCost", 8.0).toFloat()
+            TapSwipeStreamScorer.TAP_RUNS_APART = tune.optInt("tapRunsApart", 0)
+            TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 0.0).toFloat()
+        }
+        // The emulator's learned history is from simulator runs, not the user: off in the lab.
+        val personal = TapSwipePersonal.source
+        if (!tune.optBoolean("personal", false)) TapSwipePersonal.source = null
         val known = if (oovCost > 0f || compounds) vocabulary(dict.context) else emptySet()
         fun isKnown(w: String) = w.lowercase() in known
         val geometry = SwipeDecoderDictionary.timingGeometry()
@@ -368,7 +379,7 @@ object TapSwipeStreamLab {
                             .put("pieces", JSONArray(pieceParts))
                             .put("joinedParts", joinParts)
                             .put("split", top.words.subList(k, k + m).joinToString(" ") { it.ifEmpty { "_" } })
-                            .put("splitScore", split)
+                            .put("splitScore", if (split.isNaN()) -999.0 else split)
                             .put("joined", JSONArray(joinedTop.map { "${it.first} ${"%.1f".format(it.second)}" })))
                     }
                 }
@@ -387,6 +398,7 @@ object TapSwipeStreamLab {
             outAttempts.put(JSONObject().put("id", att.getString("id")).put("text", att.getString("text"))
                 .put("chunks", outChunks))
         }
+        TapSwipePersonal.source = personal
         return JSONObject().put("attempts", outAttempts).put("tune", JSONObject()
             .put("wordCost", TapSwipeStreamSearch.WORD_COST.toDouble())
             .put("skipTapCost", TapSwipeStreamSearch.SKIP_TAP_COST.toDouble())

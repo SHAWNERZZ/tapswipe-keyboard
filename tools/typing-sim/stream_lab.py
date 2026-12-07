@@ -66,6 +66,11 @@ def main() -> None:
     ap.add_argument("--no-carry-context", action="store_true")
     ap.add_argument("--lm-weight", type=float, help="weight on the language part of the score")
     ap.add_argument("--oov-cost", type=float, help="cost of a word the language model does not know")
+    ap.add_argument("--swipe-end-cost", type=float)
+    ap.add_argument("--double-bonus", type=float, help="bonus for a double letter typed as two strokes")
+    ap.add_argument("--tap-runs-apart", type=int, help="0 joined, 1 apart, 2 both")
+    ap.add_argument("--proper-cost-scorer", type=float)
+    ap.add_argument("--unknown-cost", type=float)
     ap.add_argument("--use-scorer", action="store_true", help="score with the keyboard's TapSwipeStreamScorer")
     ap.add_argument("--double-cost", type=float, help="cost of a word without a double letter typed as two strokes")
     ap.add_argument("--tap-miss-cost", type=float, help="cost per tap the word has no letter for")
@@ -93,6 +98,8 @@ def main() -> None:
                               ("tapLm", args.tap_lm), ("tapLen", args.tap_len),
                               ("properCost", args.proper_cost), ("oovCost", args.oov_cost),
                               ("unexpectedCost", args.unexpected_cost),
+                              ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
+                              ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
     if args.use_scorer:
         tune["useScorer"] = True

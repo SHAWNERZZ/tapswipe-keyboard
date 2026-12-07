@@ -88,12 +88,23 @@ object TapSwipeSpaceless {
     private var spaceKeyHeight = 0
     private var viewRef: WeakReference<MainKeyboardView>? = null
     private var showWpm = false
-    /** The space before this peck word is already handled. */
-    private var peckSpaced = false
     /** Characters of the open stretch already counted for the speed readout. */
     private var wpmCounted = 0
     /** Characters of this stretch already committed (frozen words). */
     private var committedChars = 0
+    /** The word before the next word to learn; null at the start of a sentence. */
+    private var learnPrev: String? = null
+
+    /**
+     * Committed words go into the user history, as typed words do, so the personal bonus knows
+     * them. A word picked from the suggestion strip is learned as picked.
+     */
+    private fun learn(text: String) {
+        val words = Regex("[\\p{L}']+").findAll(text).map { it.value }.toList()
+        if (words.isEmpty()) return
+        org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessLearn(words, learnPrev)
+        learnPrev = words.last()
+    }
 
     // ---- Worker state ----
     /**
@@ -180,7 +191,6 @@ object TapSwipeSpaceless {
     /** The Peck key was pressed or pressed again. Open words are committed as they read. */
     @JvmStatic
     fun onPeckChanged(requested: Boolean) {
-        peckSpaced = false
         if (enabled && requested && stretchOpen) commitStretch()
     }
 
@@ -210,7 +220,6 @@ object TapSwipeSpaceless {
                 // keyboard's normal typing, which types them exactly and learns the word. Typing a
                 // space or punctuation ends the word and spaceless typing resumes.
                 val peck = TapSwipePeckRequest.requested
-                if (!peck) peckSpaced = false
                 mode = when {
                     isLetter(code) && !editing && !peck -> Mode.STREAM
                     code == Constants.CODE_DELETE && stretchOpen -> Mode.DELETE
@@ -418,6 +427,7 @@ object TapSwipeSpaceless {
         suffix = if (after != null && (after.isLetterOrDigit() || after == '"' || after == '(')) " " else ""
         val line = before.substringAfterLast('\n')
         contextWords = TapSwipeContext.words(line).takeLast(3)
+        learnPrev = if (capitalize) null else contextWords.lastOrNull()
         val gen = ++generation
         worker.execute {
             scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
@@ -472,7 +482,10 @@ object TapSwipeSpaceless {
                     .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
                 val sp = best.spans[li]
                 val cur = words[li]
-                listOf(cur) + sc.words(sp[0], sp[1], ctx).map { it.first }
+                val cands = sc.words(sp[0], sp[1], ctx)
+                if (BuildConfig_DEBUG) Log.d(TAG, "last word after $ctx: " +
+                    cands.take(5).joinToString { "${it.first} %.1f".format(it.second) })
+                listOf(cur) + cands.map { it.first }
                     .filter { !it.equals(cur, ignoreCase = true) }.distinctBy { it.lowercase() }.take(2)
             } else emptyList()
             // Rolling window: words older than the newest few are final. They stay on screen, but
@@ -528,6 +541,7 @@ object TapSwipeSpaceless {
             if (il != null) il.spacelessCommit(fresh, open, false)
             else ime()?.currentInputConnection?.let { it.setComposingText(fresh, 1); it.finishComposingText(); it.setComposingText(open, 1) }
             committedChars += fresh.length
+            learn(fresh)
             remember(open)
             countWpm(committedChars + open.length)
         } else if (gen == generation) show(open)
@@ -578,6 +592,7 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(all, 1); it.finishComposingText() }
         committedChars += all.length
         countWpm(committedChars)
+        learn(all)
         Log.d(TAG, "committed (gen $gen): $all")
         resetStretch()
     }
@@ -608,6 +623,7 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(text, 1); it.finishComposingText() }
         committedChars += text.length
         countWpm(committedChars)
+        learn(text)
         Log.d(TAG, "picked $word: $text")
         resetStretch()
         return true

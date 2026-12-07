@@ -2140,6 +2140,36 @@ public final class InputLogic {
                 getCurrentAutoCapsState(Settings.getInstance().getCurrent()));
     }
 
+    /**
+     * Whether a word is in the main dictionary or the user's own words, for spaceless typing's
+     * unknown-word cost. The swipe language model's own list (32,768 words) lacks informal words
+     * ("yup", "nope"), which a cost based on it alone buried.
+     */
+    public boolean spacelessIsKnownWord(final String word) {
+        try {
+            return mDictionaryFacilitator.isValidSuggestionWord(word)
+                    || mDictionaryFacilitator.isValidSuggestionWord(word.toLowerCase(java.util.Locale.ROOT));
+        } catch (final RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Spaceless typing committed these words: they go into the user history, each with the word
+     * before it, as typed words do. Not in fields that turn learning off.
+     */
+    public void spacelessLearn(final java.util.List<String> words, @androidx.annotation.Nullable final String before) {
+        final SettingsValues settingsValues = Settings.getInstance().getCurrent();
+        String prev = before;
+        for (final String w : words) {
+            if (w.isEmpty()) continue;
+            final NgramContext ctx = prev == null ? NgramContext.BEGINNING_OF_SENTENCE
+                    : new NgramContext(new NgramContext.WordInfo(prev));
+            performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1);
+            prev = w;
+        }
+    }
+
     /** Words spaceless typing put in the suggestion strip, so a pick of one goes back to it. */
     @androidx.annotation.Nullable
     private java.util.List<String> mSpacelessSuggestions;

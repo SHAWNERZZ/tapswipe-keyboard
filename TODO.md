@@ -5,25 +5,22 @@ drop a task. Date each Done entry.
 
 ## Now
 
-- **Spaceless typing: phone test** (built 2026-11-30, setting "Spaceless
-  typing (experimental)", off by default). TapSwipeSpaceless takes
-  gestures that start on a letter key; every other key works as before
-  and first commits the open words. Replays of both stream tests on the
-  emulator give the lab's text (234/246). Known gaps: double letters
-  typed as two strokes ("sit tying"), no learning from spaceless words
-  (the personal history does not see them), no long-press on letter
-  keys, no suggestion strip or correction chips for spaceless words, the
-  gesture trail is the plain blue trace, not FUTO's. User's first
-  phone test (2026-11-30): "working remarkably well". Fixed the same
-  day: cursor moves (open words commit; with the cursor inside text,
-  letters type normally for fixing, FUTO's auto space off), swipe up on
-  the space bar commits with no space, live WPM on the space bar.
-  The pinned Peck key (2026-11-30) commits the open words, types the
-  next word exactly (learned, no decode) and ends it at a space or
-  punctuation; then spaceless resumes. A second press cancels.
-- **Spaceless: double letters.** A lexicon search over the strokes that
-  reads two strokes on one key as a double letter, beside the decoder's
-  candidates. A same-key rule alone broke "meeting ran" (2026-11-30).
+- **Spaceless typing: polish round (2026-12-06, user's list).** Done and
+  tested on the emulator: writes through FUTO's connection (phantom space
+  before digits and quotes, shift state, no stray underline); frozen
+  words committed for real; spaceless works between words mid-text, fixing
+  mode only inside a word; suggestion strip offers choices for the last
+  open word, a pick replaces only it. Built, not yet tested on a device
+  (the emulator kept crashing under server load): learning from spaceless
+  commits, unknown-word check against the main dictionary ("yup" is not in
+  the swipe LM's list), personal bonus and a capital-word cost in the
+  scorer. Measured and dropped: swipe start/end anchors (226/246 against
+  232). Open: "yup" and double letters typed as two strokes. Joining a
+  run's strokes into one path loses them; decoding runs with taps apart
+  reads "yup" and "sitting" right but is worse overall (ap1). Testing the
+  union (better score of joined and apart) when the emulator runs.
+- **Spaceless: double letters.** See above; also "good" swiped reads "God"
+  in some contexts (personal bonus and capital cost should help).
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

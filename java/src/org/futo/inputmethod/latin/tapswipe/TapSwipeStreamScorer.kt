@@ -117,26 +117,41 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             half[0] * 2f, half[1] * 2f)
         if (apostrophe) apostropheRuns++
         val topK = if (apostrophe) 8 else if (hasTap) TAP_TOP_K else 4
-        var raw = dict.labRecognize(joined(left), joined(right), context, topK)
+        // Runs with taps and more than one stroke: joining the strokes into one path loses that a
+        // tap is exactly its key and where a swipe began (tap y then swipe from u to p read "yo";
+        // apart it reads "yup"). TAP_RUNS_APART: 0 joined, 1 apart, 2 both (better score wins).
+        val mixed = hasTap && part.size > 1
+        var raw = if (mixed && TAP_RUNS_APART == 1) dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
+            else dict.labRecognize(joined(left), joined(right), context, topK)
+        if (mixed && TAP_RUNS_APART == 2) {
+            decodes++
+            val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
+            raw = (raw.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
+        }
         if (apostrophe) {
             decodes++
             val plain = dict.labRecognize(joined(left), joined(right), emptyList(), topK)
             if (plain != null && plain.any { it.word.contains('\'') }) raw = plain
         }
-        val tapSets = part.filter { !it.swipe }
-            .map { SwipeDecoderDictionary.nearLetters(it.seg.x[0], it.seg.y[0]) + it.letter }
+        val tapSets = anchors(part)
         val out = ArrayList<Pair<String, Float>>()
         raw?.forEach {
             // A run of taps types one letter per tap: the decoder reads a lone tap on s as "as".
             // An apostrophe is also a tap when it is tapped; the decoder may supply it unasked.
             if (tapsOnly && it.word.count { ch -> ch != '\'' } != part.count { st -> st.letter != '\'' }) return@forEach
-            val unknown = it.word.lowercase() !in known
+            val unknown = !isKnown(it.word)
+            // A capitalized word that is not "I" is a name; mid-sentence it beat the common word
+            // with the same path ("God" for "good").
+            val proper = it.word.length > 1 && it.word[0].isUpperCase() && !it.word.startsWith("I'")
             val score = it.score + LM * (LM_WEIGHT - 1f) * it.lmScore -
-                (if (unknown) UNKNOWN_WORD_COST else 0f) - TAP_MISS_COST * skippedTaps(it.word, tapSets) -
+                (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) -
+                (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
+                TapSwipePersonal.wordBonus(it.word) -
                 (if (apostrophe && !it.word.contains('\'')) TapSwipeApostrophe.PENALTY else 0f)
             out.add(it.word to score)
         }
         if (tapsOnly) exactTapped(part, context)?.let { out.add(it) }
+        if (DOUBLE_BONUS > 0f) addDoubles(part, out)
         return out.sortedByDescending { it.second }.distinctBy { it.first.lowercase() }
     }
 
@@ -156,7 +171,97 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val dy = (s.seg.y[0] - k[1]) / (half[1] * 2f)
             miss += 4f * (dx * dx + dy * dy)
         }
-        return w to LM * LM_WEIGHT * lm + PER_LETTER * w.length - miss
+        return w to LM * LM_WEIGHT * lm + PER_LETTER * w.length - miss + TapSwipePersonal.wordBonus(w)
+    }
+
+    /**
+     * One thumb hitting the same key twice in a row (tap then tap, tap then a swipe from that key,
+     * a swipe ending on it then a tap) is how the user types a double letter. The decoder learned
+     * from swipes, which pass a double letter once, so it often offers only the single-letter word.
+     * Here a word with that letter doubled gets [DOUBLE_BONUS], and the doubled form of a candidate
+     * is offered too when it is a known word ("god" -> "good", "son" -> "soon"). Only a bonus, never
+     * a cost: the same key twice across a word edge ("meeting ran") must not hurt.
+     */
+    private fun addDoubles(part: List<Stroke>, out: ArrayList<Pair<String, Float>>) {
+        fun letterAt(x: Float, y: Float): Char? =
+            SwipeDecoderDictionary.nearestLetter(x, y).let { if (it > 0) Character.toLowerCase(it.toChar()) else null }
+        val repeats = HashSet<Char>()
+        for (r in listOf(false, true)) {
+            val ss = part.filter { it.right == r }.sortedBy { it.seg.t[0] }
+            for (i in 1 until ss.size) {
+                val a = ss[i - 1]; val b = ss[i]
+                if (a.swipe && b.swipe) continue
+                val ka = if (a.swipe) letterAt(a.seg.x.last(), a.seg.y.last()) else a.letter
+                val kb = if (b.swipe) letterAt(b.seg.x.first(), b.seg.y.first()) else b.letter
+                if (ka != null && ka == kb && ka.isLetter()) repeats.add(ka)
+            }
+        }
+        if (repeats.isEmpty()) return
+        val have = out.associate { it.first.lowercase() to it.second }.toMutableMap()
+        for ((w, sc) in out.toList()) {
+            val lw = w.lowercase()
+            for (c in repeats) {
+                if (lw.contains("$c$c")) {
+                    have[lw] = maxOf(have[lw] ?: sc, sc + DOUBLE_BONUS)
+                    continue
+                }
+                var i = lw.indexOf(c)
+                while (i >= 0) {
+                    val v = lw.substring(0, i + 1) + c + lw.substring(i + 1)
+                    if (isKnown(v)) have[v] = maxOf(have[v] ?: Float.NEGATIVE_INFINITY, sc + DOUBLE_BONUS)
+                    i = lw.indexOf(c, i + 1)
+                }
+            }
+        }
+        out.clear()
+        for ((w, sc) in have) out.add(w to sc)
+    }
+
+    /** Known: in the language model's list, the main dictionary, or the user's own words. */
+    private val knownCache = HashMap<String, Boolean>()
+    private fun isKnown(word: String): Boolean {
+        val w = word.lowercase()
+        if (w in known) return true
+        return knownCache.getOrPut(w) {
+            org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessIsKnownWord(word) ?: false
+        }
+    }
+
+    /**
+     * The letters each stroke pins down, in time order: a tap its key, a swipe the key it starts on
+     * and the key it ends on (each with the keys next to it). Joining a run into one path, for
+     * speed, loses these: tap y then swipe from u to p read as "you", because nothing said the
+     * swipe began on u. Each anchor carries the cost of a word that skips it.
+     */
+    private fun anchors(part: List<Stroke>): List<Anchor> {
+        val out = ArrayList<Anchor>()
+        for (st in part) {
+            if (!st.swipe) {
+                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.nearLetters(st.seg.x[0], st.seg.y[0]) + st.letter, TAP_MISS_COST))
+            } else if (SWIPE_END_COST > 0f && st.seg.x.isNotEmpty() && part.size > 1 && part.any { !it.swipe }) {
+                val n = st.seg.x.size - 1
+                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.nearLetters(st.seg.x[0], st.seg.y[0]), SWIPE_END_COST))
+                out.add(Anchor(st.seg.t[n], SwipeDecoderDictionary.nearLetters(st.seg.x[n], st.seg.y[n]), SWIPE_END_COST))
+            }
+        }
+        out.sortBy { it.t }
+        return out.filter { it.keys.isNotEmpty() }
+    }
+
+    class Anchor(val t: Float, val keys: Set<Char>, val cost: Float)
+
+    private fun skippedCost(word: String, anchors: List<Anchor>): Float {
+        var at = 0
+        var cost = 0f
+        val w = word.lowercase()
+        for (a in anchors) {
+            // A swipe's end may share its letter with the next anchor's (a double letter, or a
+            // tap on the key the swipe ended on), so an anchor may reuse the letter just matched.
+            var k = maxOf(0, at - if (a.cost == SWIPE_END_COST) 1 else 0)
+            while (k < w.length && w[k] !in a.keys) k++
+            if (k < w.length) at = k + 1 else cost += a.cost
+        }
+        return cost
     }
 
     companion object {
@@ -169,6 +274,16 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var UNKNOWN_WORD_COST = 4f
         /** Each tap the word has no letter for, in order. */
         @JvmField var TAP_MISS_COST = 8f
+        /** Bonus for a word whose double letter matches a key hit twice in a row. 0 turns it off. */
+        @JvmField var DOUBLE_BONUS = 0f
+
+        /** How runs that mix taps and other strokes are decoded: 0 joined, 1 apart, 2 both. */
+        @JvmField var TAP_RUNS_APART = 0
+
+        /** Each swipe start or end the word has no letter for, in order. */
+        @JvmField var SWIPE_END_COST = 0f
+        /** A capitalized word (a name) after the first word of a sentence. */
+        @JvmField var PROPER_COST = 3f
         /** Decoder candidates for a run with taps. */
         @JvmField var TAP_TOP_K = 8
 
