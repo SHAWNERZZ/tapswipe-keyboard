@@ -7,6 +7,7 @@ import android.widget.EditText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -245,9 +246,20 @@ fun StreamTestScreen(navController: androidx.navigation.NavHostController? = nul
                         "are kept.",
                     style = MaterialTheme.typography.bodyMedium
                 )
+                // The built-in lists, one button each; the chosen one is filled in.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    lists.forEach { (name, list) ->
+                        if (name == listName) Button(onClick = {}) { Text(name) }
+                        else OutlinedButton(onClick = { listName = name; sentences = list }) { Text(name) }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text((if (listName == "sentences") "" else "$listName: ") + "${sentences.size} sentences",
+                    Text("$listName: ${sentences.size} sentences",
                         style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { openLauncher.launch(arrayOf("text/*")) }) { Text("Load file") }
                 }

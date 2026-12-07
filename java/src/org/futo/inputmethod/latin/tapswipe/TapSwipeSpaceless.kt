@@ -442,6 +442,8 @@ object TapSwipeSpaceless {
 
     private fun popGroup() {
         if (!stretchOpen) return
+        // The typing test counts backspace presses; this one never reaches the keyboard.
+        TypingTestEvents.backspaces.incrementAndGet()
         groupCount--
         val gen = ++generation
         if (groupCount <= 0) {
