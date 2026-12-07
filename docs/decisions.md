@@ -537,3 +537,29 @@ replay: 10 to 35 decodes a read, p90 573 ms against 1709, max 1296 ms against 38
 
 Left: a read still spikes (about 1.3 s on the emulator) when the best reading changes upstream, so
 the contexts of later runs change and miss the cache.
+
+## 2026-12-06. Spaceless typing writes through FUTO's connection
+
+Spaceless typing wrote straight to the editor's InputConnection. That bypassed FUTO's
+RichInputConnection, which tracks the text and the expected cursor, and its internal-composing
+wrapper (on by default), which emulates composing with commits and buffers writes until `send()`.
+Effects the user saw: the whole open sentence underlined (only spaceless made real composing spans);
+FUTO's phantom space lost after a commit, so a digit or an opening quote after a word had no space
+("This5"), because FUTO saw every spaceless write as a cursor move and reset its space state; and
+the keyboard stayed shifted from the start of the field, so a peck word came out capitalized.
+
+Now InputLogic has spacelessBegin, spacelessSetComposing, spacelessCommit and spacelessCommitText.
+They write through mConnection, call send(), set the phantom space when wanted, and update the
+shift state. A spaceless cursor report is recognised by the connection's expected selection, not by
+the composing span, which internal composing does not create.
+
+Also in this change:
+- Frozen words (older than the window) are committed for real as they freeze, so only the open
+  words are composing. Frozen text travels to the main thread separately from the reading, so a
+  stale reading that is dropped cannot lose it.
+- Commits leave the phantom space armed (except at a space tap, a cursor move, leaving the field):
+  FUTO then puts a space before a digit, an opening quote or a peck word, and none before
+  punctuation. The peck key's own space insertion is gone.
+- Fixing mode now needs the cursor inside a word (letters on both sides). Between words in the
+  middle of text, spaceless typing works, and adds a space after the open words when an existing
+  word follows. A space tap there commits without a second space.

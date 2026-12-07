@@ -2069,10 +2069,92 @@ public final class InputLogic {
      * @param dictionaryFacilitator facilitator for getting suggestions and updating user history
      * dictionary.
      */
+    /** The newest InputLogic, for spaceless typing, which writes through its connection. */
+    private static java.lang.ref.WeakReference<InputLogic> sLatest;
+
+    @androidx.annotation.Nullable
+    public static InputLogic latest() {
+        return sLatest == null ? null : sLatest.get();
+    }
+
+    /**
+     * Spaceless typing (TapSwipeSpaceless) starts a stretch of text: a word this class was composing
+     * (typed while fixing text, or in peck mode) is committed first, so the first reading does not
+     * replace it. Spaceless typing writes through {@link #mConnection} from here on, so its writes are
+     * expected selection updates, not cursor moves.
+     */
+    public void spacelessBegin() {
+        if (mWordComposer.isComposingWord()) {
+            commitTyped(Settings.getInstance().getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        }
+        mConnection.finishComposingText();
+        mConnection.send();
+        mSpaceState = SpaceState.NONE;
+    }
+
+    /**
+     * Whether a selection update reports spaceless typing's own write. With FUTO's internal
+     * composing (the default), composing text is not a composing span in the editor, so the span
+     * cannot tell; the connection's expected cursor can.
+     */
+    public boolean spacelessIsOwnUpdate(final int oldSelStart, final int newSelStart, final int oldSelEnd,
+            final int newSelEnd, final int composingStart, final int composingEnd) {
+        return mConnection.isBelatedExpectedUpdate(oldSelStart, newSelStart, oldSelEnd, newSelEnd,
+                composingStart, composingEnd);
+    }
+
+    /** Spaceless typing shows its open words as composing text. */
+    public void spacelessSetComposing(final CharSequence text) {
+        mConnection.beginBatchEdit();
+        mConnection.setComposingText(text, 1);
+        mConnection.endBatchEdit();
+        mConnection.send();
+        mSpaceState = SpaceState.NONE;
+        spacelessUpdateShift();
+    }
+
+    /**
+     * Spaceless typing commits [committed] as final text and keeps [stillComposing] as composing
+     * text after it. With [phantomSpace], the next word or digit gets a space before it, as after a
+     * swipe ("word" then a digit types "word 5"); punctuation does not.
+     */
+    public void spacelessCommit(final CharSequence committed, final CharSequence stillComposing,
+            final boolean phantomSpace) {
+        mConnection.beginBatchEdit();
+        mConnection.setComposingText(committed, 1);
+        mConnection.finishComposingText();
+        if (stillComposing.length() > 0) mConnection.setComposingText(stillComposing, 1);
+        mConnection.endBatchEdit();
+        mConnection.send();
+        mSpaceState = phantomSpace ? SpaceState.PHANTOM : SpaceState.NONE;
+        spacelessUpdateShift();
+    }
+
+    /**
+     * Spaceless typing types letters without this class seeing them, so the keyboard's automatic
+     * capitals were never updated: it stayed shifted from the start of the field, and the next
+     * word typed normally (a peck word) came out capitalized.
+     */
+    private void spacelessUpdateShift() {
+        mImeHelper.getKeyboardSwitcher().requestUpdatingShiftState(
+                getCurrentAutoCapsState(Settings.getInstance().getCurrent()));
+    }
+
+    /** Spaceless typing types plain text (the comma gesture). */
+    public void spacelessCommitText(final CharSequence text, final boolean phantomSpace) {
+        mConnection.beginBatchEdit();
+        mConnection.commitText(text, 1);
+        mConnection.endBatchEdit();
+        mConnection.send();
+        mSpaceState = phantomSpace ? SpaceState.PHANTOM : SpaceState.NONE;
+        spacelessUpdateShift();
+    }
+
     public InputLogic(final IMEHelper imeHelper,
           final SuggestionStripViewAccessor suggestionStripViewAccessor,
           final DictionaryFacilitator dictionaryFacilitator,
           final GeneralIME ime) {
+        sLatest = new java.lang.ref.WeakReference<>(this);
         mSuggestionStripViewAccessor = suggestionStripViewAccessor;
         mWordComposer = new WordComposer();
         mConnection = new RichInputConnection(imeHelper);

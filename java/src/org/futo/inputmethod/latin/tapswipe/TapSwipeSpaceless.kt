@@ -70,6 +70,8 @@ object TapSwipeSpaceless {
     private var nextGroup = 0
     private var shown = ""
     private var prefix = ""
+    /** A space after the open words, when they are typed right before an existing word. */
+    private var suffix = ""
     private var capitalize = false
     private var contextWords: List<String> = emptyList()
     @Volatile private var generation = 0
@@ -90,6 +92,8 @@ object TapSwipeSpaceless {
     private var peckSpaced = false
     /** Characters of the open stretch already counted for the speed readout. */
     private var wpmCounted = 0
+    /** Characters of this stretch already committed (frozen words). */
+    private var committedChars = 0
 
     // ---- Worker state ----
     /**
@@ -97,8 +101,17 @@ object TapSwipeSpaceless {
      * from the scorer). The search reads only the newest [wordWindow] words.
      */
     private val frozen = ArrayList<String>()
+    /** How many of [frozen] have been handed to the main thread to commit. */
+    private var emitted = 0
     private var scorer: TapSwipeStreamScorer? = null
+    /** The open (not yet final) words as they read now. */
     private var latest = ""
+    /**
+     * Frozen words formatted and waiting for the main thread to commit. A reading can be dropped as
+     * stale, but its frozen words must still reach the screen, so they travel here, not in the
+     * reading.
+     */
+    private val pendingCommit = java.util.concurrent.atomic.AtomicReference("")
     /** How many groups [latest] read. */
     private var latestGroups = 0
 
@@ -124,7 +137,7 @@ object TapSwipeSpaceless {
 
     @JvmStatic
     fun onFinishInputView() {
-        if (stretchOpen) commitStretch()
+        if (stretchOpen) commitStretch(phantomSpace = false)
         resetStretch()
     }
 
@@ -135,20 +148,29 @@ object TapSwipeSpaceless {
      * typing resumes.
      */
     @JvmStatic
-    fun onUpdateSelection(newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+    fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+                          candidatesStart: Int, candidatesEnd: Int) {
         if (!enabled) return
         if (stretchOpen && shown.isNotEmpty()) {
-            val ours = candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd &&
-                (candidatesEnd - candidatesStart) in recentLengths
+            val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+            val ours = if (il != null) il.spacelessIsOwnUpdate(oldSelStart, newSelStart, oldSelEnd, newSelEnd,
+                    candidatesStart, candidatesEnd)
+                else candidatesStart >= 0 && newSelStart == newSelEnd && newSelEnd == candidatesEnd &&
+                    (candidatesEnd - candidatesStart) in recentLengths
             if (ours) return
             val ic = ime()?.currentInputConnection
             if (candidatesStart >= 0) ic?.finishComposingText()
-            countWpm(shown.length)
+            countWpm(committedChars + shown.length)
             resetStretch()
         }
         if (!stretchOpen) {
-            val after = ime()?.currentInputConnection?.getTextAfterCursor(80, 0)?.toString() ?: ""
-            editing = newSelStart != newSelEnd || after.substringBefore('\n').isNotBlank()
+            // Fixing mode only inside a word: letters on both sides of the cursor. Between words
+            // (the user came back to add a thought mid-paragraph) spaceless typing works as usual.
+            val ic = ime()?.currentInputConnection
+            val before = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
+            val after = ic?.getTextAfterCursor(1, 0)?.firstOrNull()
+            fun wordChar(c: Char?) = c != null && (c.isLetterOrDigit() || c == '\'')
+            editing = newSelStart != newSelEnd || (wordChar(before) && wordChar(after))
         }
     }
 
@@ -195,14 +217,10 @@ object TapSwipeSpaceless {
                     else -> {
                         // A key that types something ends the stretch first. Shift, the layout
                         // keys and delete (with no stretch) do not.
-                        if (code > 0 && stretchOpen) commitStretch()
-                        if (peck && isLetter(code) && !peckSpaced) {
-                            peckSpaced = true
-                            // Spaceless words end with no space; the peck word needs one before it.
-                            val ic = ime()?.currentInputConnection
-                            val last = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
-                            if (last != null && last.isLetterOrDigit()) ic.commitText(" ", 1)
-                        }
+                        // The commit leaves FUTO's phantom space armed, so FUTO itself puts a space
+                        // before a digit, an opening quote or a peck word, and none before
+                        // punctuation, as it does after a swipe.
+                        if (code > 0 && stretchOpen) commitStretch(phantomSpace = true)
                         Mode.PASS
                     }
                 }
@@ -230,8 +248,11 @@ object TapSwipeSpaceless {
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
                     mode = Mode.NONE
                     val up = spaceStartY - e.y > spaceKeyHeight * 0.4f
-                    commitStretch()
-                    if (!up) view.typeKeyForSpaceless(Constants.CODE_SPACE)
+                    // A slide up commits with no space, but a space still comes before the next word.
+                    // Typed in front of an existing word, the open words already end with a space.
+                    val spaced = suffix.isNotEmpty()
+                    commitStretch(phantomSpace = up && !spaced)
+                    if (!up && !spaced) view.typeKeyForSpaceless(Constants.CODE_SPACE)
                 } else if (e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE
                 true
             }
@@ -261,7 +282,7 @@ object TapSwipeSpaceless {
             if (mode == Mode.NONE || mode == Mode.PASS) return@Runnable
             val wasStream = mode == Mode.STREAM
             if (wasStream && open.size != 1) return@Runnable
-            if (stretchOpen) commitStretch()
+            if (stretchOpen) commitStretch(phantomSpace = false)
             open.clear(); finished.clear()
             mode = Mode.PASS
             val now = SystemClock.uptimeMillis()
@@ -334,8 +355,9 @@ object TapSwipeSpaceless {
             val start = keyAt(view, kb, p.xs.first(), p.ys.first())?.code ?: 0
             val end = keyAt(view, kb, p.xs.last(), p.ys.last())?.code ?: 0
             if (end == Constants.CODE_SPACE && start in listOf('c'.code, 'v'.code, 'b'.code, 'n'.code)) {
-                commitStretch()
-                ime()?.currentInputConnection?.commitText(",", 1)
+                commitStretch(phantomSpace = false)
+                val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+                if (il != null) il.spacelessCommitText(",", true) else ime()?.currentInputConnection?.commitText(",", 1)
                 org.futo.inputmethod.keyboard.internal.WpmTracker.onCharsProduced(1)
                 return
             }
@@ -382,17 +404,23 @@ object TapSwipeSpaceless {
         shown = ""
         // A word the keyboard was composing (typed while fixing text) is finished first, or the
         // first reading would replace it.
-        ime()?.currentInputConnection?.finishComposingText()
+        committedChars = 0
+        val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+        if (il != null) il.spacelessBegin() else ime()?.currentInputConnection?.finishComposingText()
         val before = ime()?.currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
         val trimmed = before.trimEnd()
         capitalize = trimmed.isEmpty() || trimmed.last() in ".!?\n"
         prefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        val after = ime()?.currentInputConnection?.getTextAfterCursor(1, 0)?.firstOrNull()
+        suffix = if (after != null && (after.isLetterOrDigit() || after == '"' || after == '(')) " " else ""
         val line = before.substringAfterLast('\n')
         contextWords = TapSwipeContext.words(line).takeLast(3)
         val gen = ++generation
         worker.execute {
             scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
             frozen.clear()
+            emitted = 0
+            pendingCommit.set("")
             latest = ""
             latestGroups = 0
             if (scorer == null) Log.w(TAG, "no swipe decoder yet (gen $gen)")
@@ -404,7 +432,8 @@ object TapSwipeSpaceless {
         groupCount--
         val gen = ++generation
         if (groupCount <= 0) {
-            ime()?.currentInputConnection?.setComposingText("", 1)
+            val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+            if (il != null) il.spacelessSetComposing("") else ime()?.currentInputConnection?.setComposingText("", 1)
             resetStretch()
             return
         }
@@ -416,7 +445,7 @@ object TapSwipeSpaceless {
                 // Every group left is already final: backspace is an ordinary backspace.
                 main.post {
                     if (gen == generation) {
-                        commitStretch()
+                        commitStretch(phantomSpace = false)
                         viewRef?.get()?.typeKeyForSpaceless(Constants.CODE_DELETE)
                     }
                 }
@@ -445,30 +474,57 @@ object TapSwipeSpaceless {
                 sc.dropLeadingGroups(best.spans[lastFrozen][1])
                 words = words.drop(lastFrozen + 1)
             }
-            latest = format(frozen + words)
+            // Frozen words are committed for real, so only the open words stay underlined and a
+            // suggestion can only replace an open word.
+            if (frozen.size > emitted) {
+                val fresh = format(frozen.subList(emitted, frozen.size), emitted == 0) + " "
+                emitted = frozen.size
+                pendingCommit.accumulateAndGet(fresh) { a, b -> a + b }
+            }
+            latest = format(words, frozen.isEmpty()).let { if (it.isNotEmpty()) it + suffix else it }
             latestGroups = sc.groupCount
             val text = latest
             if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
-            main.post { if (gen == generation && stretchOpen) show(text) }
+            main.post { applyReading(gen, text) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
     }
 
-    private fun format(words: List<String>): String {
+    /** [start]: these are the first words of the stretch, which get its prefix and capital. */
+    private fun format(words: List<String>, start: Boolean): String {
         val ws = words.filter { it.isNotEmpty() }.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
         if (ws.isEmpty()) return ""
+        if (!start) return ws.joinToString(" ")
         val first = if (capitalize) ws[0].replaceFirstChar { it.uppercaseChar() } else ws[0]
         return prefix + (listOf(first) + ws.drop(1)).joinToString(" ")
     }
 
-    private fun show(text: String) {
-        val ic = ime()?.currentInputConnection ?: return
-        shown = text
-        recentLengths.addLast(text.length)
+    /** Main thread: commits words that froze, then shows the open words if the reading is current. */
+    private fun applyReading(gen: Int, open: String) {
+        if (!stretchOpen) return
+        val fresh = pendingCommit.getAndSet("")
+        if (fresh.isNotEmpty()) {
+            val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+            if (il != null) il.spacelessCommit(fresh, open, false)
+            else ime()?.currentInputConnection?.let { it.setComposingText(fresh, 1); it.finishComposingText(); it.setComposingText(open, 1) }
+            committedChars += fresh.length
+            remember(open)
+            countWpm(committedChars + open.length)
+        } else if (gen == generation) show(open)
+    }
+
+    private fun remember(open: String) {
+        shown = open
+        recentLengths.addLast(open.length)
         while (recentLengths.size > 8) recentLengths.removeFirst()
-        ic.setComposingText(text, 1)
-        countWpm(text.length)
+    }
+
+    private fun show(text: String) {
+        val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+        if (il != null) il.spacelessSetComposing(text) else ime()?.currentInputConnection?.setComposingText(text, 1) ?: return
+        remember(text)
+        countWpm(committedChars + text.length)
     }
 
     /**
@@ -485,7 +541,7 @@ object TapSwipeSpaceless {
     }
 
     /** Commits the stretch as it reads with all its strokes, waiting briefly for the last read. */
-    private fun commitStretch() {
+    private fun commitStretch(phantomSpace: Boolean = true) {
         if (!stretchOpen) return
         val kb = imeKeyboard()
         val text = try {
@@ -497,13 +553,13 @@ object TapSwipeSpaceless {
             }.get(1500, TimeUnit.MILLISECONDS)
         } catch (e: Exception) { shown }
         val gen = ++generation
-        val ic = ime()?.currentInputConnection
-        if (ic != null && text.isNotEmpty()) {
-            ic.setComposingText(text, 1)
-            ic.finishComposingText()
-            countWpm(text.length)
-        } else ic?.finishComposingText()
-        Log.d(TAG, "committed (gen $gen): $text")
+        val all = pendingCommit.getAndSet("") + text
+        val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+        if (il != null) il.spacelessCommit(all, "", phantomSpace && all.isNotEmpty())
+        else ime()?.currentInputConnection?.let { it.setComposingText(all, 1); it.finishComposingText() }
+        committedChars += all.length
+        countWpm(committedChars)
+        Log.d(TAG, "committed (gen $gen): $all")
         resetStretch()
     }
 
@@ -515,7 +571,8 @@ object TapSwipeSpaceless {
         nextGroup = 0
         shown = ""
         generation++
-        worker.execute { scorer = null; frozen.clear(); latest = ""; latestGroups = 0 }
+        committedChars = 0
+        worker.execute { scorer = null; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()
