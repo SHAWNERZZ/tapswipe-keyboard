@@ -137,6 +137,7 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.TAP_RUNS_APART = tune.optInt("tapRunsApart", 2)
             TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 3.0).toFloat()
             TapSwipeStreamScorer.APART_MAX_STROKES = tune.optInt("apartMax", 3)
+            TapSwipeStreamScorer.APART_NEEDS_SWIPE = tune.optBoolean("apartNeedsSwipe", false)
         }
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source

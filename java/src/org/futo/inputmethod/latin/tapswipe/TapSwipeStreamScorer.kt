@@ -120,7 +120,8 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // Runs with taps and more than one stroke: joining the strokes into one path loses that a
         // tap is exactly its key and where a swipe began (tap y then swipe from u to p read "yo";
         // apart it reads "yup"). TAP_RUNS_APART: 0 joined, 1 apart, 2 both (better score wins).
-        val mixed = hasTap && part.size > 1 && part.size <= APART_MAX_STROKES
+        val mixed = hasTap && part.size > 1 && part.size <= APART_MAX_STROKES &&
+            (!APART_NEEDS_SWIPE || part.any { it.swipe })
         var raw = if (mixed && TAP_RUNS_APART == 1) dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
             else dict.labRecognize(joined(left), joined(right), context, topK)
         if (mixed && TAP_RUNS_APART == 2) {
@@ -279,6 +280,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
         /** Only runs of at most this many strokes are also decoded apart: apart decodes are slow. */
         @JvmField var APART_MAX_STROKES = 3
+
+        /** The apart decode only for runs that hold a swipe too (taps alone are read exactly). */
+        @JvmField var APART_NEEDS_SWIPE = false
 
         /** How runs that mix taps and other strokes are decoded: 0 joined, 1 apart, 2 both. */
         @JvmField var TAP_RUNS_APART = 2
