@@ -2140,6 +2140,33 @@ public final class InputLogic {
                 getCurrentAutoCapsState(Settings.getInstance().getCurrent()));
     }
 
+    /** Words spaceless typing put in the suggestion strip, so a pick of one goes back to it. */
+    @androidx.annotation.Nullable
+    private java.util.List<String> mSpacelessSuggestions;
+
+    /**
+     * Spaceless typing shows choices for its last open word: the current reading first (the middle
+     * slot), then the next best words for the same strokes.
+     */
+    public void spacelessShowSuggestions(final java.util.List<String> words) {
+        mSpacelessSuggestions = new java.util.ArrayList<>(words);
+        final ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
+        int score = words.size();
+        for (final String w : words) {
+            infos.add(new SuggestedWordInfo(w, "", 1000 + score--, SuggestedWordInfo.KIND_CORRECTION,
+                    null, 0, 0, SuggestedWordInfo.NOT_AN_INDEX, null));
+        }
+        mIme.showSuggestionStrip(new SuggestedWords(infos, null, null, false, false, false,
+                SuggestedWords.INPUT_STYLE_TYPING, SuggestedWords.NOT_A_SEQUENCE_NUMBER));
+    }
+
+    /** Spaceless typing closed its words: its choices no longer apply. */
+    public void spacelessClearSuggestions() {
+        if (mSpacelessSuggestions == null) return;
+        mSpacelessSuggestions = null;
+        mIme.setNeutralSuggestionStrip();
+    }
+
     /** Spaceless typing types plain text (the comma gesture). */
     public void spacelessCommitText(final CharSequence text, final boolean phantomSpace) {
         mConnection.beginBatchEdit();
@@ -2401,6 +2428,16 @@ public final class InputLogic {
         }
 
         final Event event = Event.createSuggestionPickedEvent(suggestionInfo);
+        // Spaceless typing: a choice for its last open word replaces only that word.
+        if (mSpacelessSuggestions != null && mSpacelessSuggestions.contains(suggestion)) {
+            mSpacelessSuggestions = null;
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.pickSuggestion(suggestion)) {
+                final InputTransaction t = new InputTransaction(settingsValues,
+                        event, SystemClock.uptimeMillis(), mSpaceState, keyboardShiftState);
+                t.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                return t;
+            }
+        }
         final InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 event, SystemClock.uptimeMillis(), mSpaceState, keyboardShiftState);
         // TapSwipe: the alternative chip after a split, a join, or a rejoin.

@@ -106,6 +106,9 @@ object TapSwipeSpaceless {
     private var scorer: TapSwipeStreamScorer? = null
     /** The open (not yet final) words as they read now. */
     private var latest = ""
+    /** The same, as words, and whether they start the stretch (prefix and capital). */
+    private var latestWords: List<String> = emptyList()
+    private var latestStart = true
     /**
      * Frozen words formatted and waiting for the main thread to commit. A reading can be dropped as
      * stale, but its frozen words must still reach the screen, so they travel here, not in the
@@ -462,6 +465,16 @@ object TapSwipeSpaceless {
             val best = TapSwipeStreamSearch.search(sc.groups(), (contextWords + frozen).takeLast(3), sc)
                 .firstOrNull() ?: return
             var words = best.words
+            // Choices for the last word: the next best words for its strokes, already scored.
+            val li = words.indexOfLast { it.isNotEmpty() }
+            val choices = if (li >= 0) {
+                val ctx = ((contextWords + frozen).takeLast(3) + words.take(li).filter { it.isNotEmpty() })
+                    .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+                val sp = best.spans[li]
+                val cur = words[li]
+                listOf(cur) + sc.words(sp[0], sp[1], ctx).map { it.first }
+                    .filter { !it.equals(cur, ignoreCase = true) }.distinctBy { it.lowercase() }.take(2)
+            } else emptyList()
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
@@ -482,10 +495,13 @@ object TapSwipeSpaceless {
                 pendingCommit.accumulateAndGet(fresh) { a, b -> a + b }
             }
             latest = format(words, frozen.isEmpty()).let { if (it.isNotEmpty()) it + suffix else it }
+            latestWords = words
+            latestStart = frozen.isEmpty()
             latestGroups = sc.groupCount
             val text = latest
             if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
-            main.post { applyReading(gen, text) }
+            val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
+            main.post { applyReading(gen, text, shownChoices) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
@@ -501,8 +517,11 @@ object TapSwipeSpaceless {
     }
 
     /** Main thread: commits words that froze, then shows the open words if the reading is current. */
-    private fun applyReading(gen: Int, open: String) {
+    private fun applyReading(gen: Int, open: String, choices: List<String>) {
         if (!stretchOpen) return
+        if (gen == generation && choices.isNotEmpty()) {
+            org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessShowSuggestions(choices)
+        }
         val fresh = pendingCommit.getAndSet("")
         if (fresh.isNotEmpty()) {
             val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
@@ -563,7 +582,39 @@ object TapSwipeSpaceless {
         resetStretch()
     }
 
+    /**
+     * A choice from the suggestion strip for the last open word: that word is replaced, and the
+     * open words are committed, with a space to come before the next word.
+     */
+    @JvmStatic
+    fun pickSuggestion(word: String): Boolean {
+        if (!stretchOpen) return false
+        val kb = imeKeyboard()
+        val (pending, words, start) = try {
+            worker.submit<Triple<String, List<String>, Boolean>> {
+                val sc = scorer
+                if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
+                Triple(pendingCommit.getAndSet(""), latestWords, latestStart)
+            }.get(1500, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) { return false }
+        val ws = words.toMutableList()
+        val li = ws.indexOfLast { it.isNotEmpty() }
+        if (li < 0) return false
+        ws[li] = word
+        val text = pending + format(ws, start) + suffix
+        ++generation
+        val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+        if (il != null) il.spacelessCommit(text, "", suffix.isEmpty())
+        else ime()?.currentInputConnection?.let { it.setComposingText(text, 1); it.finishComposingText() }
+        committedChars += text.length
+        countWpm(committedChars)
+        Log.d(TAG, "picked $word: $text")
+        resetStretch()
+        return true
+    }
+
     private fun resetStretch() {
+        org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessClearSuggestions()
         stretchOpen = false
         wpmCounted = 0
         recentLengths.clear()
@@ -572,7 +623,7 @@ object TapSwipeSpaceless {
         shown = ""
         generation++
         committedChars = 0
-        worker.execute { scorer = null; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestGroups = 0 }
+        worker.execute { scorer = null; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

@@ -563,3 +563,14 @@ Also in this change:
 - Fixing mode now needs the cursor inside a word (letters on both sides). Between words in the
   middle of text, spaceless typing works, and adds a space after the open words when an existing
   word follows. A space tap there commits without a second space.
+
+## 2026-12-06. Spaceless typing: suggestions for the last open word
+
+FUTO's suggestion strip knew nothing about the open words, and a pick replaced all of them. Now
+spaceless typing fills the strip itself after each reading: its reading of the last open word in
+the middle, and the next best two words for the same strokes beside it (already scored, so no extra
+decoding). A pick replaces only that word, commits the open words and arms the phantom space. Any
+commit clears the strip, so a stale choice cannot be picked.
+
+Rejected: letting FUTO compute suggestions for the composing text. It treats the whole open stretch
+as one word, which is the problem the user reported.
