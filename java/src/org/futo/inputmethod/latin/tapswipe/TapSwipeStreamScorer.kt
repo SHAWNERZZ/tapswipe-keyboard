@@ -141,12 +141,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             // A run of taps types one letter per tap: the decoder reads a lone tap on s as "as".
             // An apostrophe is also a tap when it is tapped; the decoder may supply it unasked.
             if (tapsOnly && it.word.count { ch -> ch != '\'' } != part.count { st -> st.letter != '\'' }) return@forEach
+            // In a run of taps, a letter other than the one tapped costs: a lone tap on s read
+            // as the word "a" (a neighbour key) all through the user's typing tests.
+            val subst = if (tapsOnly) substitutions(it.word, part) else 0
             val unknown = !isKnown(it.word)
             // A capitalized word that is not "I" is a name; mid-sentence it beat the common word
             // with the same path ("God" for "good").
             val proper = it.word.length > 1 && it.word[0].isUpperCase() && !it.word.startsWith("I'")
             val score = it.score + LM * (LM_WEIGHT - 1f) * it.lmScore -
-                (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) -
+                (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
                 (if (apostrophe && !it.word.contains('\'')) TapSwipeApostrophe.PENALTY else 0f)
@@ -224,6 +227,14 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         }
         out.clear()
         for ((w, sc) in have) out.add(w to sc)
+    }
+
+    /** Letters of [word] that differ from the tapped letters, in order (apostrophes aside). */
+    private fun substitutions(word: String, part: List<Stroke>): Int {
+        val w = word.lowercase().filter { it != '\'' }
+        val t = part.map { it.letter }.filter { it != '\'' }
+        if (w.length != t.size) return 0
+        return w.indices.count { w[it] != t[it] }
     }
 
     /** Known: in the language model's list, the main dictionary, or the user's own words. */
@@ -312,6 +323,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var UNKNOWN_WORD_COST = 4f
         /** Each tap the word has no letter for, in order. */
         @JvmField var TAP_MISS_COST = 8f
+        /** Each letter of a tapped word that is not the key tapped. */
+        @JvmField var TAP_SUBST_COST = 5f
+
         /** A word that does not start or end near where its strokes did. 0 turns it off. */
         @JvmField var EDGE_COST = 0f
         /** Also the end. A lifting finger overshoots, so ends are less sure than starts. */

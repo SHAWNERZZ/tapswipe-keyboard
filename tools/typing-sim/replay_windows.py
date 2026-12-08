@@ -33,7 +33,12 @@ def main() -> None:
         if emulator.ensure():
             subprocess.run([sys.executable, "sim.py", "emulator", "ready"], capture_output=True)
         run_id = f"win-{name}-{datetime.datetime.now().strftime('%H%M%S')}"
-        sess = Session(dev, run_id, finger.FingerParams())
+        try:
+            sess = Session(dev, run_id, finger.FingerParams())
+        except RuntimeError:
+            # The keyboard sometimes stays hidden on a fresh field: open it and try once more.
+            subprocess.run([sys.executable, "sim.py", "emulator", "ready"], capture_output=True)
+            sess = Session(dev, run_id, finger.FingerParams())
         # Scorer settings (debug builds): the session restarts the keyboard, which resets them.
         if os.environ.get("SCORER"):
             dev.sh("am broadcast -a org.futo.inputmethod.latin.tapswipe.SET_SCORER "

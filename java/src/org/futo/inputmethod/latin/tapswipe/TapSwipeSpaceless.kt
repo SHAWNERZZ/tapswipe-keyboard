@@ -232,7 +232,8 @@ object TapSwipeSpaceless {
                         // The commit leaves FUTO's phantom space armed, so FUTO itself puts a space
                         // before a digit, an opening quote or a peck word, and none before
                         // punctuation, as it does after a swipe.
-                        if (code > 0 && stretchOpen) commitStretch(phantomSpace = true)
+                        // A closing quote follows its word directly.
+                        if (code > 0 && stretchOpen) commitStretch(phantomSpace = !(code == '"'.code && insideQuote()))
                         Mode.PASS
                     }
                 }
@@ -299,7 +300,9 @@ object TapSwipeSpaceless {
             if (mode == Mode.NONE || mode == Mode.PASS) return@Runnable
             val wasStream = mode == Mode.STREAM
             if (wasStream && open.size != 1) return@Runnable
-            if (stretchOpen) commitStretch(phantomSpace = false)
+            // A held letter types its digit or accent: a digit after a word gets its space, as a
+            // typed digit does ("have 3", not "have3").
+            if (stretchOpen) commitStretch(phantomSpace = wasStream)
             open.clear(); finished.clear()
             mode = Mode.PASS
             val now = SystemClock.uptimeMillis()
@@ -310,6 +313,12 @@ object TapSwipeSpaceless {
         }
         holdTask = task
         main.postDelayed(task, timeout)
+    }
+
+    /** The cursor is inside an open double quote: an odd number of them before it on the line. */
+    private fun insideQuote(): Boolean {
+        val before = ime()?.currentInputConnection?.getTextBeforeCursor(500, 0)?.toString() ?: return false
+        return before.substringAfterLast('\n').count { it == '"' } % 2 == 1
     }
 
     private fun isLetter(code: Int) = code == '\''.code || (code in 'a'.code..'z'.code) || (code in 'A'.code..'Z'.code)
@@ -427,7 +436,10 @@ object TapSwipeSpaceless {
         val before = ime()?.currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
         val trimmed = before.trimEnd()
         capitalize = trimmed.isEmpty() || trimmed.last() in ".!?\n"
-        prefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+        // No space after an opening quote or bracket.
+        val opener = before.isNotEmpty() && (before.last() in "([{" ||
+            (before.last() == '"' && before.count { it == '"' } % 2 == 1))
+        prefix = if (before.isNotEmpty() && !before.last().isWhitespace() && !opener) " " else ""
         val after = ime()?.currentInputConnection?.getTextAfterCursor(1, 0)?.firstOrNull()
         suffix = if (after != null && (after.isLetterOrDigit() || after == '"' || after == '(')) " " else ""
         val line = before.substringAfterLast('\n')
