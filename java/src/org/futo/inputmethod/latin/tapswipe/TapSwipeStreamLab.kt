@@ -59,6 +59,21 @@ object TapSwipeStreamLab {
         val winFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_WINDOW")
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(win, winFilter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(win, winFilter)
+        // Debug: change scorer settings on the running keyboard, for replay comparisons.
+        val sc = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                if (intent.hasExtra("edge")) TapSwipeStreamScorer.EDGE_COST = intent.getFloatExtra("edge", 0f)
+                if (intent.hasExtra("edgeEnd")) TapSwipeStreamScorer.EDGE_END = intent.getBooleanExtra("edgeEnd", true)
+                if (intent.hasExtra("apartMax")) TapSwipeStreamScorer.APART_MAX_STROKES = intent.getIntExtra("apartMax", 3)
+                if (intent.hasExtra("double")) TapSwipeStreamScorer.DOUBLE_BONUS = intent.getFloatExtra("double", 3f)
+                if (intent.hasExtra("wordCost")) TapSwipeStreamSearch.WORD_COST = intent.getFloatExtra("wordCost", 12f)
+                Log.d(TAG, "scorer: edge ${TapSwipeStreamScorer.EDGE_COST} apartMax ${TapSwipeStreamScorer.APART_MAX_STROKES} " +
+                    "double ${TapSwipeStreamScorer.DOUBLE_BONUS} wordCost ${TapSwipeStreamSearch.WORD_COST}")
+            }
+        }
+        val scFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_SCORER")
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(sc, scFilter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(sc, scFilter)
         val filter = IntentFilter(ACTION)
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(receiver, filter)
@@ -138,6 +153,8 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 3.0).toFloat()
             TapSwipeStreamScorer.APART_MAX_STROKES = tune.optInt("apartMax", 3)
             TapSwipeStreamScorer.APART_NEEDS_SWIPE = tune.optBoolean("apartNeedsSwipe", false)
+            TapSwipeStreamScorer.EDGE_COST = tune.optDouble("edgeCost", 0.0).toFloat()
+            TapSwipeStreamScorer.EDGE_END = tune.optBoolean("edgeEnd", true)
         }
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source

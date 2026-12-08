@@ -608,3 +608,25 @@ moving in to a"). Now a timeout commits only the text on screen; the wait is 3 s
 
 Cost: reads are slower, median 400 ms against about 250 on the emulator, which is several times
 slower than the phone.
+
+## 2026-12-07. First live stress test (doubles list): what still goes wrong
+
+The user's typing test on the doubles list, with spaceless on: 118/118 words right in the end, but
+81 backspaces, corrections on 23 words, 22.6 WPM. Field timeline and strokes per failure:
+
+- Words typed in several strokes split into two real words: "after noon", "card only"
+  (carefully), "was on" (wagon), "kit then" (kitten), "be feel" (before, fixed itself).
+- Double letters in runs of 4 strokes, past the apart-decode limit of 3: "a plea" / "a peak"
+  (apples), "kit then" (kitten).
+- Swipe ending a little off the key before a tap of the same key ("Pull": swipe ends on k, tap
+  l): the double-letter check compared single nearest letters. Now it compares the tapped letter
+  with the keys near the swipe's end. Kept: 236/246 on the old stream tests, unchanged.
+- Sentence-initial short words: "Add" read "As" (the language model prefers "As" there).
+- Fixing a word after its sentence was committed took long (15 s on "wagon"): backspace then
+  works through committed text.
+
+Tested and dropped: a check that a word starts and ends near its run's first and last stroke
+(fixes "kitten" in replay of the windows, but 233/246 on the old tests, breaks "let", "kept",
+"best"; start only: 234). Apart decode up to 4 strokes: no change on the failed windows.
+New tool: tools/typing-sim/replay_windows.py replays chosen time windows of a recording into
+fresh fields, for checking single failures.

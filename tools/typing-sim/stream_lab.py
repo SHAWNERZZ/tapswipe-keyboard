@@ -68,6 +68,8 @@ def main() -> None:
     ap.add_argument("--oov-cost", type=float, help="cost of a word the language model does not know")
     ap.add_argument("--swipe-end-cost", type=float)
     ap.add_argument("--apart-needs-swipe", action="store_true")
+    ap.add_argument("--start-only", action="store_true", help="edge check on word starts only")
+    ap.add_argument("--edge-cost", type=float, help="cost of a word not starting/ending where its strokes do")
     ap.add_argument("--apart-max", type=int, help="largest run (strokes) also decoded apart")
     ap.add_argument("--double-bonus", type=float, help="bonus for a double letter typed as two strokes")
     ap.add_argument("--tap-runs-apart", type=int, help="0 joined, 1 apart, 2 both")
@@ -101,8 +103,10 @@ def main() -> None:
                               ("properCost", args.proper_cost), ("oovCost", args.oov_cost),
                               ("unexpectedCost", args.unexpected_cost),
                               ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
-                              ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max),
+                              ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max), ("edgeCost", args.edge_cost),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
+    if args.start_only:
+        tune["edgeEnd"] = False
     if args.apart_needs_swipe:
         tune["apartNeedsSwipe"] = True
     if args.use_scorer:

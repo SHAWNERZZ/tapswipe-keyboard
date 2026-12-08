@@ -135,6 +135,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             if (plain != null && plain.any { it.word.contains('\'') }) raw = plain
         }
         val tapSets = anchors(part)
+        val edges = edges(part)
         val out = ArrayList<Pair<String, Float>>()
         raw?.forEach {
             // A run of taps types one letter per tap: the decoder reads a lone tap on s as "as".
@@ -147,7 +148,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val score = it.score + LM * (LM_WEIGHT - 1f) * it.lmScore -
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
-                TapSwipePersonal.wordBonus(it.word) -
+                TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
                 (if (apostrophe && !it.word.contains('\'')) TapSwipeApostrophe.PENALTY else 0f)
             out.add(it.word to score)
         }
@@ -192,9 +193,16 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             for (i in 1 until ss.size) {
                 val a = ss[i - 1]; val b = ss[i]
                 if (a.swipe && b.swipe) continue
-                val ka = if (a.swipe) letterAt(a.seg.x.last(), a.seg.y.last()) else a.letter
-                val kb = if (b.swipe) letterAt(b.seg.x.first(), b.seg.y.first()) else b.letter
-                if (ka != null && ka == kb && ka.isLetter()) repeats.add(ka)
+                // A swipe that ends a little off its key (on k for l) still counts: the tap says
+                // which key was meant, and the swipe's end only has to be near it.
+                val ka = if (a.swipe) SwipeDecoderDictionary.nearLetters(a.seg.x.last(), a.seg.y.last()) else setOf(a.letter)
+                val kb = if (b.swipe) SwipeDecoderDictionary.nearLetters(b.seg.x.first(), b.seg.y.first()) else setOf(b.letter)
+                val meant = when {
+                    !a.swipe && b.swipe -> a.letter.takeIf { it in kb }
+                    a.swipe && !b.swipe -> b.letter.takeIf { it in ka }
+                    else -> a.letter.takeIf { it == b.letter }
+                }
+                if (meant != null && meant.isLetter()) repeats.add(meant)
             }
         }
         if (repeats.isEmpty()) return
@@ -251,6 +259,35 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
     class Anchor(val t: Float, val keys: Set<Char>, val cost: Float)
 
+    /**
+     * The keys a word must start and end on: near where the run's first stroke began and its last
+     * stroke ended. The decoder does not hold a word to its ends, so a run split in the wrong place
+     * read as two words that do not fit the strokes: swipe w-a then swipe g-o-n as "was on"
+     * ("was" ends on s, the swipe on a; "on" starts with o, the swipe on g). Only the two ends,
+     * unlike [anchors] in full order, which two thumbs typing slightly out of order failed.
+     */
+    private fun edges(part: List<Stroke>): Pair<Set<Char>, Set<Char>>? {
+        if (EDGE_COST <= 0f || part.isEmpty()) return null
+        val first = part.minByOrNull { it.seg.t.first() } ?: return null
+        val last = part.maxByOrNull { it.seg.t.last() } ?: return null
+        fun keysAt(st: Stroke, end: Boolean): Set<Char> {
+            val i = if (end) st.seg.x.size - 1 else 0
+            val near = SwipeDecoderDictionary.nearLetters(st.seg.x[i], st.seg.y[i])
+            return if (st.swipe) near else near + st.letter
+        }
+        return keysAt(first, false) to keysAt(last, true)
+    }
+
+    private fun edgeCost(word: String, edges: Pair<Set<Char>, Set<Char>>?): Float {
+        if (edges == null) return 0f
+        val w = word.lowercase().filter { it != '\'' }
+        if (w.isEmpty()) return 0f
+        var cost = 0f
+        if (edges.first.isNotEmpty() && w.first() !in edges.first) cost += EDGE_COST
+        if (EDGE_END && edges.second.isNotEmpty() && w.last() !in edges.second) cost += EDGE_COST
+        return cost
+    }
+
     private fun skippedCost(word: String, anchors: List<Anchor>): Float {
         var at = 0
         var cost = 0f
@@ -275,6 +312,11 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var UNKNOWN_WORD_COST = 4f
         /** Each tap the word has no letter for, in order. */
         @JvmField var TAP_MISS_COST = 8f
+        /** A word that does not start or end near where its strokes did. 0 turns it off. */
+        @JvmField var EDGE_COST = 0f
+        /** Also the end. A lifting finger overshoots, so ends are less sure than starts. */
+        @JvmField var EDGE_END = true
+
         /** Bonus for a word whose double letter matches a key hit twice in a row. 0 turns it off. */
         @JvmField var DOUBLE_BONUS = 3f
 
