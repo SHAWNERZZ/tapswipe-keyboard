@@ -40,6 +40,9 @@ object TapSwipeStreamSearch {
     interface Scorer {
         /** Words that fit units [from] until [to] after [context], best first, with scores. */
         fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>>
+
+        /** Points for a word edge just before unit [i] (1 or more). See TapSwipeStreamScorer.edgeBonus. */
+        fun edgeBonus(i: Int): Float = 0f
     }
 
     /** One reading of the stream so far. A dropped tap has an empty word. */
@@ -67,8 +70,9 @@ object TapSwipeStreamSearch {
                 for ((rank, r) in beams[i].withIndex()) {
                     val own = if (rank < CONTEXTS_PER_UNIT || lead == null) r else lead
                     val ctx = (context + own.words.filter { it.isNotEmpty() }).takeLast(CONTEXT_WORDS)
+                    val edge = if (i > 0) scorer.edgeBonus(i) else 0f
                     for ((w, s) in scorer.words(i, j, ctx).take(PER_SPAN)) {
-                        next.add(Reading(r.words + w, r.spans + intArrayOf(i, j), r.score + s - WORD_COST))
+                        next.add(Reading(r.words + w, r.spans + intArrayOf(i, j), r.score + s - WORD_COST + edge))
                     }
                     if (i == j - 1 && units[i].loneTap) {
                         next.add(Reading(r.words + "", r.spans + intArrayOf(i, j), r.score - SKIP_TAP_COST))

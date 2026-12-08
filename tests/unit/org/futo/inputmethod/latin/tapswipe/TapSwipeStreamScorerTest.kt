@@ -17,4 +17,12 @@ class TapSwipeStreamScorerTest {
         // "during" was what the joined path read for those taps: it has no s and only one t.
         assertEquals(2, TapSwipeStreamScorer.skippedTaps("during", taps("sa", "iu", "tr", "tr")))
     }
+
+    @Test
+    fun aQuickPauseIsUnlikelyToBeAWordEdge() {
+        // The user's typing tests: inside a word a median 42 ms, at a word edge 267 ms.
+        assertEquals(true, TapSwipeStreamScorer.gapLlr(40f) < -2f)
+        assertEquals(true, TapSwipeStreamScorer.gapLlr(270f) > 1.5f)
+        assertEquals(true, TapSwipeStreamScorer.gapLlr(150f) < TapSwipeStreamScorer.gapLlr(200f))
+    }
 }

@@ -155,6 +155,9 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.APART_NEEDS_SWIPE = tune.optBoolean("apartNeedsSwipe", false)
             TapSwipeStreamScorer.EDGE_COST = tune.optDouble("edgeCost", 0.0).toFloat()
             TapSwipeStreamScorer.EDGE_END = tune.optBoolean("edgeEnd", true)
+            TapSwipeStreamScorer.TIMING_WEIGHT = tune.optDouble("timingWeight", 0.0).toFloat()
+            TapSwipeStreamScorer.GAP_WEIGHT = tune.optDouble("gapWeight", 2.0).toFloat()
+            TapSwipeStreamScorer.APOSTROPHE_COST = tune.optDouble("apostropheCost", 14.0).toFloat()
         }
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source

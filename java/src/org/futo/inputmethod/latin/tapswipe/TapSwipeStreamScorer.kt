@@ -96,6 +96,19 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         return true
     }
 
+    /**
+     * A word edge before group [i], weighed by the pause before it. In the user's typing tests a
+     * pause inside a word was a median 42 ms (90% under 113 ms) and at a word edge 267 ms (97% over
+     * 100 ms). [gapLlr] is the log of how much likelier an edge is than not, at that pause; a
+     * soft weight, so other evidence can still win, as the user's pace varies.
+     */
+    override fun edgeBonus(i: Int): Float {
+        if (GAP_WEIGHT <= 0f || i <= 0 || i >= groupCount) return 0f
+        val prevEnd = (bounds[i - 1] until bounds[i]).maxOf { strokes[it].seg.t.last() }
+        val start = (bounds[i] until bounds[i + 1]).minOf { strokes[it].seg.t.first() }
+        return GAP_WEIGHT * gapLlr(start - prevEnd)
+    }
+
     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
         cache.getOrPut("$from:$to:${context.joinToString(" ")}") { score(from, to, context) }
 
@@ -111,10 +124,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // SwipeDecoderDictionary, 2026-11-12). The language model rates contractions as nearly
         // impossible ("I'm" about -12, "in" about +7), so ask for more candidates, decode again with
         // no context to keep contractions in the list, and penalize readings without an apostrophe.
-        val half = SwipeDecoderDictionary.normalizedKeyHalfExtent()
-        val apostrophe = half != null && TapSwipeApostrophe.visited(
-            part.map { it.seg.x to it.seg.y }, SwipeDecoderDictionary.normalizedKeyPosition('\''.code),
-            half[0] * 2f, half[1] * 2f)
+        val apostrophe = throughApostrophe(part)
         if (apostrophe) apostropheRuns++
         val topK = if (apostrophe) 8 else if (hasTap) TAP_TOP_K else 4
         // Runs with taps and more than one stroke: joining the strokes into one path loses that a
@@ -134,6 +144,20 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val plain = dict.labRecognize(joined(left), joined(right), emptyList(), topK)
             if (plain != null && plain.any { it.word.contains('\'') }) raw = plain
         }
+        // Two thumbs: penalize readings whose letter order goes against when each thumb touched
+        // each key (FUTO's TapSwipeTimingOrder), as the keyboard's normal decode does.
+        val timing = if (TIMING_WEIGHT > 0f && right.isNotEmpty() && raw != null && raw.size > 1) {
+            val tm = part.map { st ->
+                val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
+                if (!st.swipe) TapSwipeTimingOrder.Timing(true, st.code, st.right, stt[0], stt[0])
+                else TapSwipeTimingOrder.Timing(false, 0, st.right, stt.first(), stt.last(),
+                    startKeys = SwipeDecoderDictionary.nearLetters(sx.first(), sy.first()),
+                    endKeys = SwipeDecoderDictionary.nearLetters(sx.last(), sy.last()), xs = sx, ys = sy, ts = stt)
+            }
+            val r = raw!!
+            TapSwipeTimingOrder.rerank(r.map { it.word }, r.map { it.score }, tm,
+                SwipeDecoderDictionary.timingGeometry()).second.let { pen -> r.indices.associate { r[it].word to pen[it] } }
+        } else null
         val tapSets = anchors(part)
         val edges = edges(part)
         val out = ArrayList<Pair<String, Float>>()
@@ -152,7 +176,8 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
-                (if (apostrophe && !it.word.contains('\'')) TapSwipeApostrophe.PENALTY else 0f)
+                TIMING_WEIGHT * (timing?.get(it.word) ?: 0f) -
+                (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f)
             out.add(it.word to score)
         }
         if (tapsOnly) exactTapped(part, context)?.let { out.add(it) }
@@ -227,6 +252,23 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         }
         out.clear()
         for ((w, sc) in have) out.add(w to sc)
+    }
+
+    /**
+     * A tap on the apostrophe key, or a swipe whose path enters it (not its last point). Stricter
+     * than TapSwipeApostrophe.visited, whose zone reached the delete key below it: a swipe of
+     * "plants" from l down to the delete key read "plant's".
+     */
+    private fun throughApostrophe(part: List<Stroke>): Boolean {
+        val c = SwipeDecoderDictionary.normalizedKeyPosition('\''.code) ?: return false
+        val half = SwipeDecoderDictionary.normalizedKeyHalfExtent() ?: return false
+        for (st in part) {
+            if (!st.swipe) { if (st.letter == '\'') return true; continue }
+            for (i in 0 until st.seg.x.size - 1) {
+                if (Math.abs(st.seg.x[i] - c[0]) < half[0] && Math.abs(st.seg.y[i] - c[1]) < half[1]) return true
+            }
+        }
+        return false
     }
 
     /** Letters of [word] that differ from the tapped letters, in order (apostrophes aside). */
@@ -323,6 +365,31 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var UNKNOWN_WORD_COST = 4f
         /** Each tap the word has no letter for, in order. */
         @JvmField var TAP_MISS_COST = 8f
+        /**
+         * A reading with no apostrophe when the strokes went through the apostrophe key. The
+         * language model rates contractions about 20 points below "In" ("I'm" read "In" at 6).
+         */
+        @JvmField var APOSTROPHE_COST = 14f
+
+        /** Weight on the pause before a word edge. 0 turns it off. */
+        @JvmField var GAP_WEIGHT = 2f
+
+        /** Log-likelihood ratio of a word edge against none, by the pause before it (ms). */
+        @JvmStatic
+        fun gapLlr(gapMs: Float): Float {
+            val xs = floatArrayOf(0f, 50f, 100f, 150f, 175f, 225f, 300f)
+            val ys = floatArrayOf(-4f, -3f, -2f, -1.8f, -0.6f, 1.0f, 2.6f)
+            if (gapMs <= xs[0]) return ys[0]
+            for (k in 1 until xs.size) if (gapMs <= xs[k]) {
+                val f = (gapMs - xs[k - 1]) / (xs[k] - xs[k - 1])
+                return ys[k - 1] + f * (ys[k] - ys[k - 1])
+            }
+            return ys.last()
+        }
+
+        /** Weight on the two-thumb timing penalty. 0 turns it off. */
+        @JvmField var TIMING_WEIGHT = 0f
+
         /** Each letter of a tapped word that is not the key tapped. */
         @JvmField var TAP_SUBST_COST = 5f
 

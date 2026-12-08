@@ -179,7 +179,118 @@ def timed_points(events: list[dict]) -> dict[tuple[int, int], list[tuple[float, 
     return out
 
 
-def replay_data(events: list[dict]) -> dict:
+SENTENCE_END = ".?!"
+
+
+def typing_attempts(events: list[dict]) -> list[dict]:
+    """First tries from a typing test (typed live), in the shape of [attempts].
+
+    One attempt per sentence: its strokes up to the first backspace in it (corrections are not
+    first tries), and as text the prompt words those strokes reached, found by lining up the field
+    text at that moment with the prompt sentence. A sentence ends at a double space or a slide up
+    from Enter (the question mark).
+    """
+    import difflib, re
+    board = Board(newest_layout(events))
+    prompt = [e for e in events if e.get("type") == "test_start"][0]["words"]
+    sentences, cur = [], []
+    for w in prompt:
+        cur.append(w)
+        if w[-1:] in SENTENCE_END:
+            sentences.append(cur); cur = []
+    if cur:
+        sentences.append(cur)
+    fields = [(e["t"], e["text"]) for e in events if e.get("type") == "field"]
+
+    def field_at(t):
+        txt = ""
+        for ft, ftxt in fields:
+            if ft > t:
+                break
+            txt = ftxt
+        return txt
+
+    def norm(w):
+        return re.sub(r"[^\w']", "", w.lower())
+
+    st = strokes(events, board, 0, 1 << 62)
+    out, cur, dirty, start_i = [], [], False, 0
+
+    def close(end_t):
+        nonlocal cur
+        if not cur:
+            return
+        text = field_at(end_t)
+        # Only the words that appeared during this attempt are its target.
+        before_words = field_at(cur[0]["t0"] - 1).split()
+        now_words = text.split()
+        common = 0
+        while (common < min(len(before_words), len(now_words))
+               and norm(before_words[common]) == norm(now_words[common])):
+            common += 1
+        new_count = len(now_words) - common
+        done = sum(1 for c in text.rstrip() if c in SENTENCE_END)
+        # The sentence being typed: after the last end mark (if the text ends in one, it is the last).
+        body = text.rstrip()
+        k = done - 1 if body[-1:] in SENTENCE_END else done
+        if k >= len(sentences) or k < 0:
+            cur = []
+            return
+        head = body
+        for _ in range(k):
+            idx = min([i for i in (head.find(c) for c in SENTENCE_END) if i >= 0] or [-1])
+            head = head[idx + 1:] if idx >= 0 else head
+        frag = [w for w in head.split() if norm(w)]
+        sw = [norm(w) for w in sentences[k]]
+        ops = difflib.SequenceMatcher(a=sw, b=[norm(w) for w in frag], autojunk=False).get_opcodes()
+        # Prompt words reached: where the last typed word lines up (not the untyped rest).
+        reach = 0
+        for op, a1, a2, b1, b2 in ops:
+            if b2 == len(frag) and b2 > b1:
+                # A misread at the end lines up with the rest of the sentence; count only as many
+                # prompt words as words shown.
+                reach = max(reach, a2 if op == "equal" else a1 + min(a2 - a1, b2 - b1))
+        # And where this attempt's words begin in the sentence.
+        first_new = max(0, len(frag) - new_count)
+        begin = 0
+        for op, a1, a2, b1, b2 in ops:
+            if b1 <= first_new < b2 or (b1 == b2 == first_new):
+                begin = a1 + (first_new - b1 if op == "equal" else 0)
+                break
+        # A short word can line up with a later one ("the"): never more words than shown, plus one.
+        reach = min(reach, begin + new_count + 1)
+        if reach > begin and new_count > 0:
+            out.append({"index": len(out), "attempt": 1, "text": " ".join(sentences[k][begin:reach]),
+                        "reason": "first try", "strokes": cur})
+        cur = []
+
+    i = 0
+    while i < len(st):
+        s = st[i]
+        k = s["keys"]
+        if s["kind"] == "tap" and k == "⌫":
+            if not dirty:
+                close(s["t0"])
+            dirty = True
+        elif (s["kind"] == "tap" and k == "␣" and i + 1 < len(st) and st[i + 1]["kind"] == "tap"
+              and st[i + 1]["keys"] == "␣") or (s["kind"] == "swipe" and k.startswith("#10")):
+            if not dirty:
+                cur.append(s)
+                if k == "␣":
+                    cur.append(st[i + 1])
+                close(st[i + 1]["t1"] + 400 if k == "␣" else s["t1"] + 400)
+            cur, dirty = [], False
+            if k == "␣":
+                i += 1
+        elif not dirty:
+            cur.append(s)
+        i += 1
+    if not dirty:
+        close(1 << 62)
+    return out
+
+
+def replay_data(events: list[dict], atts: list[dict] | None = None) -> dict:
     """Layout and timed strokes for the slow-motion replay page."""
     lay = newest_layout(events)
     tp = timed_points(events)
@@ -187,7 +298,7 @@ def replay_data(events: list[dict]) -> dict:
     for (_, t0), pts in tp.items():
         by_t0.setdefault(t0, []).append(pts)
     out = []
-    for a in attempts(events):
+    for a in (atts if atts is not None else attempts(events)):
         st = a["strokes"]
         base = st[0]["t0"] if st else 0
         rows = []
@@ -206,12 +317,19 @@ LETTERS = set("abcdefghijklmnopqrstuvwxyz'")
 
 
 def lab_data(events: list[dict]) -> dict:
+    """Stream lab input. A typing test (typed live) gives its first tries per sentence."""
+    if any(e.get("type") == "test_start" for e in events) and not any(e.get("type") == "sentence_start" for e in events):
+        return _lab_data(events, typing_attempts(events))
+    return _lab_data(events, None)
+
+
+def _lab_data(events: list[dict], atts) -> dict:
     """Stream lab input: each attempt cut into chunks at hard edges, strokes with timed points.
 
     Hard edges, as the user types them: a space tap ends a word, two space taps in a row are a
     period, a slide from v (or a key beside it) onto the space bar is a comma, a slide up from Enter is a question mark.
     """
-    rd = replay_data(events)
+    rd = replay_data(events, atts)
     out = []
     for a in rd["attempts"]:
         chunks, cur = [], []

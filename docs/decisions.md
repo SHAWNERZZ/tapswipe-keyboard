@@ -647,3 +647,20 @@ long-press timer from zero, so a long press took about twice as long; and the to
 finger never ended, so its dot stayed. Now the handoff fires the long press at once (delete starts
 its own repeat), the wait uses the key's own time (half for fast keys), and the trail ends at the
 handoff.
+
+## 2026-12-07. First-try benchmark from the live typing tests; pause weight; apostrophe
+
+Benchmark: `tools/typing-sim/lab_all.sh` scores the stream lab on all seven recordings. Typing
+tests (typed live with spaceless on) give one first try per sentence: the strokes up to the first
+backspace in it, against the prompt words that the field showed by then (stream_read
+typing_attempts). 574 words. Baseline 523 (91.1%).
+
+- Kept: pause weight 2. In the user's typing, a pause inside a word was a median 42 ms (90% under
+  113 ms), at a word edge 267 ms (97% over 100 ms). A word edge earns 2 x the log-likelihood ratio
+  for its pause (TapSwipeStreamScorer.gapLlr). 526 (weight 1: 524, 3: 525). A soft weight, not a
+  timer: other evidence still wins, as the user's pace varies.
+- Kept: apostrophe only when a path enters the apostrophe key itself (the old zone reached the
+  delete key: "plant's"), and readings without one cost 14 (was 6: "I'm" read "In"). Replays of
+  the user's "I'm" and "writes" now read right.
+- Dropped: word cost 10, 14, 16 (519, 518, 507; 12 stays); two-thumb timing re-rank (522, 516);
+  double-letter bonus 5 (no change); apart decode up to 4 strokes (+1 to +2, but 20% slower).
