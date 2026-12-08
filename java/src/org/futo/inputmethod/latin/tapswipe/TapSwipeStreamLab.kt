@@ -68,6 +68,9 @@ object TapSwipeStreamLab {
                 if (intent.hasExtra("double")) TapSwipeStreamScorer.DOUBLE_BONUS = intent.getFloatExtra("double", 3f)
                 if (intent.hasExtra("wordCost")) TapSwipeStreamSearch.WORD_COST = intent.getFloatExtra("wordCost", 12f)
                 if (intent.hasExtra("doubleApart")) TapSwipeStreamScorer.DOUBLE_APART = intent.getBooleanExtra("doubleApart", false)
+                if (intent.hasExtra("proper")) TapSwipeStreamScorer.PROPER_COST = intent.getFloatExtra("proper", 3f)
+                if (intent.hasExtra("swipeEnd")) TapSwipeStreamScorer.SWIPE_END_COST = intent.getFloatExtra("swipeEnd", 0f)
+                if (intent.hasExtra("lmWeight")) TapSwipeStreamScorer.LM_WEIGHT = intent.getFloatExtra("lmWeight", 1.5f)
                 Log.d(TAG, "scorer: edge ${TapSwipeStreamScorer.EDGE_COST} apartMax ${TapSwipeStreamScorer.APART_MAX_STROKES} " +
                     "double ${TapSwipeStreamScorer.DOUBLE_BONUS} wordCost ${TapSwipeStreamSearch.WORD_COST}")
             }

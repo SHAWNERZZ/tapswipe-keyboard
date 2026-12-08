@@ -642,7 +642,10 @@ object TapSwipeSpaceless {
         }
         val gen = ++generation
         val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
-        if (il != null) il.spacelessCommit(all, "", phantomSpace && all.isNotEmpty())
+        // An empty stretch (a stray tap read as nothing) writes nothing. It must not touch the
+        // space state either: after the comma gesture, that would drop the comma's space ("dogs,2").
+        if (all.isEmpty()) Unit
+        else if (il != null) il.spacelessCommit(all, "", phantomSpace)
         else ime()?.currentInputConnection?.let { it.setComposingText(all, 1); it.finishComposingText() }
         committedChars += all.length
         countWpm(committedChars)

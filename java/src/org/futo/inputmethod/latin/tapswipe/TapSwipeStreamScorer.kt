@@ -176,7 +176,10 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val lmEff = if (!unknown && it.word.lowercase() !in known) maxOf(it.lmScore, OOV_LM_FLOOR) else it.lmScore
             // A capitalized word that is not "I" is a name; mid-sentence it beat the common word
             // with the same path ("God" for "good").
-            val proper = it.word.length > 1 && it.word[0].isUpperCase() && !it.word.startsWith("I'")
+            // Weekdays and months are always capitalized but are not names: "Friday" lost to "first"
+            // by less than this cost in the user's mixed typing test.
+            val proper = it.word.length > 1 && it.word[0].isUpperCase() && !it.word.startsWith("I'") &&
+                it.word.lowercase().trimEnd('s') !in CALENDAR_WORDS
             val score = it.score - LM * it.lmScore + LM * LM_WEIGHT * lmEff -
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
@@ -443,6 +446,10 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var SWIPE_END_COST = 0f
         /** A capitalized word (a name) after the first word of a sentence. */
         @JvmField var PROPER_COST = 3f
+        // Not "may" or "march": as common lowercase words they must keep the cost.
+        private val CALENDAR_WORDS = setOf("monday", "tuesday", "wednesday", "thursday", "friday",
+            "saturday", "sunday", "january", "february", "april", "june", "july",
+            "august", "september", "october", "november", "december")
         /** Decoder candidates for a run with taps. */
         @JvmField var TAP_TOP_K = 8
 

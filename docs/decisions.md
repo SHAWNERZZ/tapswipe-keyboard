@@ -682,3 +682,18 @@ typing_attempts). 574 words. Baseline 523 (91.1%).
   candidates for the user's strokes either way).
 - Dropped (2026-12-07): two-thumb timing penalty with a cap (weight 1 cap 3: 525; weight 2
   cap 5: 522; against 526). It would decide "three"/"there", but costs more elsewhere.
+
+## 2026-12-08. Mixed typing test: comma space, weekdays, the benchmark grows
+
+- The mixed typing test (39.7 WPM, 541 words) joins the benchmark: 8 recordings, 988 first-try
+  words. Baseline 899. `lab_all.sh` now turns on the keyboard's scorer by default.
+- Fixed: a stray tap read as nothing opened a stretch; committing that empty stretch cleared the
+  comma gesture's space ("dogs,2"). An empty commit no longer touches the space state.
+- Kept: weekdays and months (not "may", "march") no longer pay the name cost. 900 (+1, "Friday"
+  for "first"; no other change).
+- Dropped: name cost 6 (899, no change; "hand" leads alone but "Hans and" still wins the
+  sentence); three words of context (900, but about 20 sentences change both ways and it is 6%
+  slower); swipe-end cost 3 in replay (no change on "butter", "hand", "quiet").
+- Left open: "bitter" for "butter" (the language model prefers "little bitter" by 2.3), "quite"
+  for "quiet" (same letters; only two-thumb timing tells them apart), "slow" for "loose" in two
+  recordings (the user's own stroke habit; learning from corrections should fix it on the phone).
