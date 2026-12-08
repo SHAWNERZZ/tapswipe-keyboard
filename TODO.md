@@ -17,10 +17,11 @@ drop a task. Date each Done entry.
   the decoder lacks ("nope", "ok", "hmm": learn via Peck). Waiting on
   the user's next round of typing tests.
 - **Mixed typing test (2026-12-08).** 39.7 WPM, 530/541. Benchmark now
-  8 recordings, 988 words: 899 -> 900. Fixed "dogs,2" (comma space) and
-  weekday names. Open: butter/bitter, quiet/quite, hand/Hans (see
-  docs/decisions.md 2026-12-08); two-thumb letter order is the largest
-  remaining group.
+  8 recordings, 988 words: 899 -> 903. Fixed "dogs,2" (comma space),
+  weekday names, two-thumb letter order (per-thumb second decode, see
+  docs/decisions.md). Open: butter/bitter, quiet/quite, hand/Hans;
+  21 of 35 two-finger misreads still lack the wanted word among the
+  candidates (apples, apartment, door, everyone, writes).
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

@@ -89,6 +89,9 @@ def main() -> None:
     ap.add_argument("--unexpected-cost", type=float, help="cost of a word not in the top predictions")
     ap.add_argument("--both-ways", action="store_true", help="decode tap runs joined and apart")
     ap.add_argument("--compounds", action="store_true", help="offer two joined pieces as one known word")
+    ap.add_argument("--side-only-cost", type=float, help="cost of a word only the per-thumb decode offered")
+    ap.add_argument("--side-streams", type=int, help="streams by keyboard side: 1 instead, 2 as well")
+    ap.add_argument("--detail", action="store_true", help="dump each word's candidates and time-order inversion")
     ap.add_argument("--tap-letters", action="store_true", help="a run of taps is one letter per tap")
     ap.add_argument("--timing", action="store_true", help="re-rank two-thumb runs by stroke timing")
     ap.add_argument("--carry-context", action="store_true", help="earlier sentences stay as context")
@@ -126,6 +129,12 @@ def main() -> None:
         tune["bothWays"] = True
     if args.compounds:
         tune["compounds"] = True
+    if args.detail:
+        tune["detail"] = True
+    if args.side_only_cost is not None:
+        tune["sideOnlyCost"] = args.side_only_cost
+    if args.side_streams is not None:
+        tune["sideStreams"] = args.side_streams
     if args.apart:
         tune["joinStreams"] = False
     if args.no_tap_letters:

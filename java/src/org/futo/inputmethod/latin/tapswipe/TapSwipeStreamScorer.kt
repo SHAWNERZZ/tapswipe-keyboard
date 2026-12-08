@@ -114,9 +114,25 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
     private fun score(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
         val part = strokes.subList(bounds[from], bounds[to])
-        val left = part.filter { !it.right }.map { it.seg }.toMutableList()
-        val right = part.filter { it.right }.map { it.seg }.toMutableList()
+        val left: MutableList<SwipeDecoder.SwipeSeg>
+        val right: MutableList<SwipeDecoder.SwipeSeg>
+        // Streams by keyboard side, one per thumb: a thumb types its own letters in order, so each
+        // stream's time order is its letter order. SIDE_STREAMS 1 uses them alone, 2 decodes them
+        // as well as the usual streams when they differ.
+        val mid = if (SIDE_STREAMS > 0 && part.size > 1) sideSplit() else null
+        val byTime = part.sortedBy { it.seg.t[0] }
+        val thumbRight = if (mid != null && SIDE_STREAMS >= 4) thumbs(byTime, mid) else null
+        val sideL = if (mid != null) byTime.filterIndexed { i, st -> thumbRight?.get(i)?.not() ?: (st.seg.x[0] < mid) } else null
+        val sideR = if (mid != null) byTime.filterIndexed { i, st -> thumbRight?.get(i) ?: (st.seg.x[0] >= mid) } else null
+        if (mid != null && (SIDE_STREAMS == 1 || SIDE_STREAMS == 4)) {
+            left = sideL!!.map { it.seg }.toMutableList()
+            right = sideR!!.map { it.seg }.toMutableList()
+        } else {
+            left = part.filter { !it.right }.map { it.seg }.toMutableList()
+            right = part.filter { it.right }.map { it.seg }.toMutableList()
+        }
         if (left.isEmpty()) { left.addAll(right); right.clear() }
+        val sideOnly = HashSet<String>()
         val tapsOnly = part.none { it.swipe }
         val hasTap = part.any { !it.swipe }
         decodes++
@@ -141,6 +157,18 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
             raw = (raw.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
         }
+        // SIDE_STREAMS 3: only when finger order put every stroke in one stream, so strict time
+        // order held across both thumbs.
+        if (SIDE_STREAMS >= 2 && SIDE_STREAMS != 4 && sideL != null && sideR != null && sideL.isNotEmpty() && sideR.isNotEmpty() &&
+            sideR.toSet() != part.filter { it.right }.toSet() && sideL.toSet() != part.filter { it.right }.toSet() &&
+            (SIDE_STREAMS == 2 || SIDE_STREAMS == 5 || (SIDE_STREAMS == 3 && part.none { it.right }) ||
+                (SIDE_STREAMS == 6 && mixesThumbs(part, byTime, thumbRight)))) {
+            decodes++
+            val side = dict.labRecognize(joined(sideL.map { it.seg }), joined(sideR.map { it.seg }), context, topK)
+            val had = raw.orEmpty().map { it.word }.toSet()
+            side.orEmpty().forEach { if (it.word !in had) sideOnly.add(it.word) }
+            raw = (raw.orEmpty() + side.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
+        }
         if (apostrophe) {
             decodes++
             val plain = dict.labRecognize(joined(left), joined(right), emptyList(), topK)
@@ -149,13 +177,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // Two thumbs: penalize readings whose letter order goes against when each thumb touched
         // each key (FUTO's TapSwipeTimingOrder), as the keyboard's normal decode does.
         val timing = if (TIMING_WEIGHT > 0f && right.isNotEmpty() && raw != null && raw.size > 1) {
-            val tm = part.map { st ->
-                val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
-                if (!st.swipe) TapSwipeTimingOrder.Timing(true, st.code, st.right, stt[0], stt[0])
-                else TapSwipeTimingOrder.Timing(false, 0, st.right, stt.first(), stt.last(),
-                    startKeys = SwipeDecoderDictionary.nearLetters(sx.first(), sy.first()),
-                    endKeys = SwipeDecoderDictionary.nearLetters(sx.last(), sy.last()), xs = sx, ys = sy, ts = stt)
-            }
+            val tm = timings(part)
             val r = raw!!
             TapSwipeTimingOrder.rerank(r.map { it.word }, r.map { it.score }, tm,
                 SwipeDecoderDictionary.timingGeometry()).second.let { pen -> r.indices.associate { r[it].word to pen[it] } }
@@ -185,12 +207,79 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
                 minOf(TIMING_CAP, TIMING_WEIGHT * (timing?.get(it.word) ?: 0f)) -
-                (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f)
+                (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f) -
+                (if (it.word in sideOnly) SIDE_ONLY_COST else 0f)
             out.add(it.word to score)
         }
         if (tapsOnly) exactTapped(part, context)?.let { out.add(it) }
         if (DOUBLE_BONUS > 0f) addDoubles(part, out)
         return out.sortedByDescending { it.second }.distinctBy { it.first.lowercase() }
+    }
+
+    private fun timings(part: List<Stroke>) = part.map { st ->
+        val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
+        if (!st.swipe) TapSwipeTimingOrder.Timing(true, st.code, st.right, stt[0], stt[0])
+        else TapSwipeTimingOrder.Timing(false, 0, st.right, stt.first(), stt.last(),
+            startKeys = SwipeDecoderDictionary.nearLetters(sx.first(), sy.first()),
+            endKeys = SwipeDecoderDictionary.nearLetters(sx.last(), sy.last()), xs = sx, ys = sy, ts = stt)
+    }
+
+    /**
+     * Which thumb made each stroke ([byTime], in time order): true for the right thumb. Strokes that
+     * overlap in time (one group) come from different fingers, so finger order splits them; the side
+     * of the keyboard decides which finger is which thumb, for the group as a whole. A stroke alone
+     * goes by its side; near the middle, to the thumb that last ended nearer to where it starts.
+     */
+    private fun thumbs(byTime: List<Stroke>, mid: Float): BooleanArray {
+        val out = BooleanArray(byTime.size)
+        val keyW = SwipeDecoderDictionary.normalizedKeyWidth().takeIf { it > 0f } ?: 0.1f
+        var lastL: Float? = null
+        var lastR: Float? = null
+        fun pull(st: Stroke): Float {
+            val x0 = st.seg.x.first(); val x1 = st.seg.x.last()
+            return ((x0 + x1) / 2f - mid) / keyW
+        }
+        for ((g, idx) in byTime.indices.groupBy { byTime[it].group }) {
+            val firstFinger = idx.filter { !byTime[it].right }
+            val second = idx.filter { byTime[it].right }
+            if (second.isNotEmpty() && firstFinger.isNotEmpty()) {
+                // Orientation: first finger left (sign +1 when its strokes pull left).
+                val a = second.sumOf { pull(byTime[it]).toDouble() } - firstFinger.sumOf { pull(byTime[it]).toDouble() }
+                val firstIsRight = a < 0
+                for (i in idx) out[i] = byTime[i].right != firstIsRight
+            } else {
+                for (i in idx) {
+                    val st = byTime[i]
+                    val p = pull(st)
+                    out[i] = if (Math.abs(p) >= MIDDLE_KEYS || lastL == null || lastR == null) p >= 0f
+                        else Math.abs(st.seg.x.first() - lastR!!) < Math.abs(st.seg.x.first() - lastL!!)
+                }
+            }
+            for (i in idx) if (out[i]) lastR = byTime[i].seg.x.last() else lastL = byTime[i].seg.x.last()
+        }
+        return out
+    }
+
+    /**
+     * Whether finger order mixes the two thumbs inside a stream: some stream holds strokes of both
+     * thumbs, so its joined path jumps across the keyboard between them.
+     */
+    private fun mixesThumbs(part: List<Stroke>, byTime: List<Stroke>, thumbRight: BooleanArray?): Boolean {
+        if (thumbRight == null || part.none { it.right }) return false
+        val thumbOf = byTime.indices.associate { byTime[it] to thumbRight[it] }
+        val first = part.filter { !it.right }.map { thumbOf[it] }.toSet()
+        val second = part.filter { it.right }.map { thumbOf[it] }.toSet()
+        return first.size > 1 || second.size > 1
+    }
+
+    /** Stream lab: whether units [from] until [to] hold a second-finger stroke. */
+    fun twoFingers(from: Int, to: Int): Boolean = strokes.subList(bounds[from], bounds[to]).any { it.right }
+
+    /** Stream lab: each word's time-order inversion (ms) over units [from] until [to]; null: no fit. */
+    fun inversions(from: Int, to: Int, words: List<String>): List<Float?> {
+        val tm = timings(strokes.subList(bounds[from], bounds[to]))
+        val geo = SwipeDecoderDictionary.timingGeometry()
+        return words.map { TapSwipeTimingOrder.inversionMs(it, tm, geo) }
     }
 
     /** Taps read as exactly their letters, when that is a word the language model expects. */
@@ -445,6 +534,24 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         /** Each swipe start or end the word has no letter for, in order. */
         @JvmField var SWIPE_END_COST = 0f
         /** A capitalized word (a name) after the first word of a sentence. */
+        /**
+         * Streams per thumb instead of per finger order. 0 off; by keyboard side: 1 instead, 2 both,
+         * 3 both only when finger order made one stream; by thumb tracking ([thumbs]): 4 instead, 5 both,
+         * 6 both only when a finger-order stream mixes the two thumbs.
+         */
+        @JvmField var SIDE_STREAMS = 6
+        /** Within this many keys of the middle, a lone stroke goes to the nearer thumb. */
+        @JvmField var MIDDLE_KEYS = 0.6f
+        /** Cost of a word only the per-thumb decode offered: a wrong thumb split also reads well. */
+        @JvmField var SIDE_ONLY_COST = 4f
+
+        /** The x between the g and h keys, in the decoder's normalized space. */
+        fun sideSplit(): Float? {
+            val g = SwipeDecoderDictionary.normalizedKeyPosition('g'.code) ?: return null
+            val h = SwipeDecoderDictionary.normalizedKeyPosition('h'.code) ?: return null
+            return (g[0] + h[0]) / 2f
+        }
+
         @JvmField var PROPER_COST = 3f
         // Not "may" or "march": as common lowercase words they must keep the cost.
         private val CALENDAR_WORDS = setOf("monday", "tuesday", "wednesday", "thursday", "friday",

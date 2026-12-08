@@ -697,3 +697,27 @@ typing_attempts). 574 words. Baseline 523 (91.1%).
 - Left open: "bitter" for "butter" (the language model prefers "little bitter" by 2.3), "quite"
   for "quiet" (same letters; only two-thumb timing tells them apart), "slow" for "loose" in two
   recordings (the user's own stroke habit; learning from corrections should fix it on the phone).
+
+## 2026-12-08. Two-thumb letter order: a second decode with one stream per thumb
+
+The decoder takes two streams and interleaves them by the lexicon alone. Today's streams split by
+finger order: the second finger of an overlap goes to stream 2, everything else to stream 1 in time
+order. Over the 8 recordings, 455 first-try words came from two fingers and 35 were wrong. In 21 of
+the 35 the wanted word was not among the decoder's candidates at all, so no re-rank can fix them.
+Time order (TapSwipeTimingOrder) favours the wanted word in 3 of 35 and a wrong rival for 26 of the
+420 right words. `tools/typing-sim/order_report.py` prints this from `lab_all.sh NAME --detail`.
+
+Cause: when a run covers several overlap groups, a finger-order stream holds strokes of both thumbs.
+Joined into one path, it jumps across the keyboard, and the decoder reads the jump as a swipe.
+
+- Kept (SIDE_STREAMS 6, SIDE_ONLY_COST 4): when a finger-order stream mixes the two thumbs, decode
+  the run a second time with one stream per thumb and merge the candidates. Thumb tracking: strokes
+  that overlap come from different thumbs, and the keyboard side decides which; a stroke alone goes
+  by side, near the middle to the thumb that last ended nearer. A word only the per-thumb decode
+  offered pays 4, so finger order wins ties. 900 -> 903 ("sitting", "simplest", "the photos"),
+  about 20% more time per group (median 150 -> 180 ms on the emulator). Cost 6 gives the same.
+- Rejected: per-thumb streams instead of finger order (side split 885, thumb tracking 895).
+  Strokes apart in time keep a reliable order across thumbs ("of coffee"); per-thumb streams make
+  it free.
+- Rejected: the second decode for every two-finger run (904, but 60% slower); only when finger order
+  made one stream (901); with no cost for side-only words (902, "time" for "tomorrow").

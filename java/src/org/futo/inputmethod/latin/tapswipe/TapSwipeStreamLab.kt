@@ -151,6 +151,8 @@ object TapSwipeStreamLab {
         if (useScorer) {
             TapSwipeStreamScorer.SWIPE_END_COST = tune.optDouble("swipeEndCost", 0.0).toFloat()
             TapSwipeStreamScorer.PROPER_COST = tune.optDouble("properCostScorer", 3.0).toFloat()
+            TapSwipeStreamScorer.SIDE_STREAMS = tune.optInt("sideStreams", 6)
+            TapSwipeStreamScorer.SIDE_ONLY_COST = tune.optDouble("sideOnlyCost", 4.0).toFloat()
             TapSwipeStreamScorer.UNKNOWN_WORD_COST = tune.optDouble("unknownCost", 4.0).toFloat()
             TapSwipeStreamScorer.TAP_MISS_COST = tune.optDouble("tapMissCost", 8.0).toFloat()
             TapSwipeStreamScorer.TAP_RUNS_APART = tune.optInt("tapRunsApart", 2)
@@ -412,6 +414,23 @@ object TapSwipeStreamLab {
                             .put("joined", JSONArray(joinedTop.map { "${it.first} ${"%.1f".format(it.second)}" })))
                     }
                 }
+                // Diagnosis: each word of the best reading, its candidates and their time-order
+                // inversion across the two fingers.
+                val detail = JSONArray()
+                if (top != null && prod != null && tune.optBoolean("detail", false)) {
+                    val ctx0 = context.takeLast(3)
+                    for (k in top.words.indices) {
+                        val w = top.words[k]; if (w.isEmpty()) continue
+                        val sp = top.spans[k]
+                        val ctx = (ctx0 + top.words.take(k).filter { it.isNotEmpty() }).takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+                        val cands = prod.words(sp[0], sp[1], ctx).take(8)
+                        val inv = prod.inversions(sp[0], sp[1], cands.map { it.first })
+                        detail.put(JSONObject().put("word", w).put("from", sp[0]).put("to", sp[1])
+                            .put("two", prod.twoFingers(sp[0], sp[1]))
+                            .put("cands", JSONArray(cands.indices.map { i ->
+                                JSONArray(listOf(cands[i].first, cands[i].second.toDouble(), inv[i]?.toDouble() ?: -1.0)) })))
+                    }
+                }
                 top?.words?.filter { it.isNotEmpty() }?.let { context.addAll(it) }
                 outChunks.put(JSONObject()
                     .put("punct", ch.optString("punct"))
@@ -420,6 +439,7 @@ object TapSwipeStreamLab {
                     .put("spans", JSONArray(top?.spans?.map { JSONArray(listOf(it[0], it[1])) } ?: emptyList<JSONArray>()))
                     .put("alternatives", JSONArray(best.drop(1).take(3).map { "${it.text} (${"%.1f".format(it.score - top!!.score)})" }))
                     .put("joins", joins)
+                    .put("detail", detail)
                     .put("calls", calls)
                     .put("decodeMs", decodeMs)
                     .put("perUnit", perUnit))
