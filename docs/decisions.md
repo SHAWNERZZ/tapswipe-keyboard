@@ -664,3 +664,19 @@ typing_attempts). 574 words. Baseline 523 (91.1%).
   the user's "I'm" and "writes" now read right.
 - Dropped: word cost 10, 14, 16 (519, 518, 507; 12 stays); two-thumb timing re-rank (522, 516);
   double-letter bonus 5 (no change); apart decode up to 4 strokes (+1 to +2, but 20% slower).
+
+## 2026-12-07. Spaceless: backspace right after a commit reopens the words; two-swipe doubles
+
+- Reopen: a backspace right after a commit, with only spaces or end punctuation typed since,
+  removes those and brings the committed open words back as open words, their strokes and scorer
+  state included. Further backspaces take back strokes as usual. Words that froze earlier (older
+  than the window) stay committed. Any other key, a cursor move or leaving the field drops it.
+  Why: in the typing tests, fixing a misread after its sentence was committed took long (15 s on
+  "wagon"), deleting through committed text.
+- Double letters: two swipes meeting on one key (swipe u to n, swipe n to t) now count, as tap
+  pairs did. Replay of the user's "funniest" now reads right ("fun notes" before).
+- Tested and dropped: an LM floor for dictionary words outside the swipe LM's list (floor 0: 516,
+  -3: 524 against 526; brings "Sochi", "pei" and still misses "nope", "ok", "hmm", which the
+  decoder does not offer at all: learning them through the Peck key is the way); apart decode for
+  4 to 5 stroke runs with a double letter (no change; "apples" is not among the decoder's
+  candidates for the user's strokes either way).

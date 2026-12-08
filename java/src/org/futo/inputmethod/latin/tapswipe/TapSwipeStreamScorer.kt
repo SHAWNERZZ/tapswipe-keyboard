@@ -130,8 +130,10 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // Runs with taps and more than one stroke: joining the strokes into one path loses that a
         // tap is exactly its key and where a swipe began (tap y then swipe from u to p read "yo";
         // apart it reads "yup"). TAP_RUNS_APART: 0 joined, 1 apart, 2 both (better score wins).
-        val mixed = hasTap && part.size > 1 && part.size <= APART_MAX_STROKES &&
-            (!APART_NEEDS_SWIPE || part.any { it.swipe })
+        // Longer runs too, up to 5 strokes, when one thumb hit a key twice (a double letter):
+        // "apples" was tap a, tap p, then swipes p-l and e-s.
+        val mixed = hasTap && part.size > 1 && (!APART_NEEDS_SWIPE || part.any { it.swipe }) &&
+            (part.size <= APART_MAX_STROKES || (DOUBLE_APART && part.size <= 5 && repeats(part).isNotEmpty()))
         var raw = if (mixed && TAP_RUNS_APART == 1) dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
             else dict.labRecognize(joined(left), joined(right), context, topK)
         if (mixed && TAP_RUNS_APART == 2) {
@@ -169,10 +171,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             // as the word "a" (a neighbour key) all through the user's typing tests.
             val subst = if (tapsOnly) substitutions(it.word, part) else 0
             val unknown = !isKnown(it.word)
+            // A dictionary word the language model's list lacks ("yup", "nope", "hmm") gets the
+            // model's very low score for words it does not know; floor it, or it never wins.
+            val lmEff = if (!unknown && it.word.lowercase() !in known) maxOf(it.lmScore, OOV_LM_FLOOR) else it.lmScore
             // A capitalized word that is not "I" is a name; mid-sentence it beat the common word
             // with the same path ("God" for "good").
             val proper = it.word.length > 1 && it.word[0].isUpperCase() && !it.word.startsWith("I'")
-            val score = it.score + LM * (LM_WEIGHT - 1f) * it.lmScore -
+            val score = it.score - LM * it.lmScore + LM * LM_WEIGHT * lmEff -
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
@@ -213,6 +218,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
      * a cost: the same key twice across a word edge ("meeting ran") must not hurt.
      */
     private fun addDoubles(part: List<Stroke>, out: ArrayList<Pair<String, Float>>) {
+        val repeats = repeats(part)
+        if (repeats.isEmpty()) return
+        addDoubled(repeats, out)
+    }
+
+    /** Letters one thumb hit twice in a row (see [addDoubles]). */
+    private fun repeats(part: List<Stroke>): Set<Char> {
         fun letterAt(x: Float, y: Float): Char? =
             SwipeDecoderDictionary.nearestLetter(x, y).let { if (it > 0) Character.toLowerCase(it.toChar()) else null }
         val repeats = HashSet<Char>()
@@ -220,7 +232,12 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             val ss = part.filter { it.right == r }.sortedBy { it.seg.t[0] }
             for (i in 1 until ss.size) {
                 val a = ss[i - 1]; val b = ss[i]
-                if (a.swipe && b.swipe) continue
+                if (a.swipe && b.swipe) {
+                    // Two swipes meeting on one key: swipe u to n, then swipe n to t ("funniest").
+                    val end = letterAt(a.seg.x.last(), a.seg.y.last())
+                    if (end != null && end in SwipeDecoderDictionary.nearLetters(b.seg.x.first(), b.seg.y.first())) repeats.add(end)
+                    continue
+                }
                 // A swipe that ends a little off its key (on k for l) still counts: the tap says
                 // which key was meant, and the swipe's end only has to be near it.
                 val ka = if (a.swipe) SwipeDecoderDictionary.nearLetters(a.seg.x.last(), a.seg.y.last()) else setOf(a.letter)
@@ -233,7 +250,10 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 if (meant != null && meant.isLetter()) repeats.add(meant)
             }
         }
-        if (repeats.isEmpty()) return
+        return repeats
+    }
+
+    private fun addDoubled(repeats: Set<Char>, out: ArrayList<Pair<String, Float>>) {
         val have = out.associate { it.first.lowercase() to it.second }.toMutableMap()
         for ((w, sc) in out.toList()) {
             val lw = w.lowercase()
@@ -371,6 +391,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
          */
         @JvmField var APOSTROPHE_COST = 14f
 
+        /** Lowest language score for a dictionary word outside the model's list. Very low: off. */
+        @JvmField var OOV_LM_FLOOR = -100f
+
         /** Weight on the pause before a word edge. 0 turns it off. */
         @JvmField var GAP_WEIGHT = 2f
 
@@ -406,6 +429,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
         /** The apart decode only for runs that hold a swipe too (taps alone are read exactly). */
         @JvmField var APART_NEEDS_SWIPE = false
+
+        /** Also decode apart runs of 4 or 5 strokes that show a double letter. */
+        @JvmField var DOUBLE_APART = false
 
         /** How runs that mix taps and other strokes are decoded: 0 joined, 1 apart, 2 both. */
         @JvmField var TAP_RUNS_APART = 2

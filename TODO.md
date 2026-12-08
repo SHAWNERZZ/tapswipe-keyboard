@@ -5,16 +5,17 @@ drop a task. Date each Done entry.
 
 ## Now
 
-- **Spaceless typing: polish round (2026-12-06/07, user's list).** Done,
-  tested on the emulator: writes through FUTO's connection (phantom space
-  before digits and quotes, shift state, no stray underline); frozen
-  words committed for real; spaceless works between words mid-text, fixing
-  mode only inside a word; suggestion strip offers choices for the last
-  open word; learning from spaceless commits; unknown-word check against
-  the main dictionary; personal bonus; "yup" and double letters (union of
-  joined and apart decodes for runs up to 3 strokes, double-letter bonus):
-  236/246 in the lab. Waiting on the user's phone test, especially speed
-  (reads are slower: emulator median 400 ms against 250).
+- **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
+  first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->
+  526. Fixed: lone tap read as a neighbour word ("a" for s), long-press
+  digits spacing, quote spacing, apostrophe ("I'm", "plant's"), double
+  letters across two swipes, pause before a word edge as soft evidence,
+  long press timing and its stuck dot, backspace after a commit reopens
+  the words. Emulator: snapshot start (`sim.py emulator ready`).
+  Open: "apples" (decoder never offers it for the user's strokes),
+  two-thumb letter order ("three"/"there", "mistake"), informal words
+  the decoder lacks ("nope", "ok", "hmm": learn via Peck). Waiting on
+  the user's next round of typing tests.
 - **Bug in today's keyboard, found 2026-11-29:** the split check's
   tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
   reads `lmScore` from `predictNext`, which is always 0 (the value is in

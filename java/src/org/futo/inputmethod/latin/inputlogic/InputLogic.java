@@ -2197,6 +2197,21 @@ public final class InputLogic {
         mIme.setNeutralSuggestionStrip();
     }
 
+    /**
+     * Spaceless typing reopens the words it just committed: [deleteCount] characters before the
+     * cursor go (the words and the space or period typed after them), and [composing] comes back
+     * as composing text.
+     */
+    public void spacelessReopen(final int deleteCount, final CharSequence composing) {
+        mConnection.beginBatchEdit();
+        mConnection.deleteTextBeforeCursor(deleteCount);
+        mConnection.setComposingText(composing, 1);
+        mConnection.endBatchEdit();
+        mConnection.send();
+        mSpaceState = SpaceState.NONE;
+        spacelessUpdateShift();
+    }
+
     /** Spaceless typing types plain text (the comma gesture). */
     public void spacelessCommitText(final CharSequence text, final boolean phantomSpace) {
         mConnection.beginBatchEdit();

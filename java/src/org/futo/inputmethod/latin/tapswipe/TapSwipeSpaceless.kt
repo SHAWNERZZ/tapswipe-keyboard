@@ -126,6 +126,17 @@ object TapSwipeSpaceless {
      * reading.
      */
     private val pendingCommit = java.util.concurrent.atomic.AtomicReference("")
+
+    /** Worker: the last committed stretch, kept so a backspace right after can reopen it. */
+    private class Saved(val scorer: TapSwipeStreamScorer, val frozen: List<String>, val emitted: Int,
+                        val latest: String, val words: List<String>, val start: Boolean, val groups: Int)
+    private var saved: Saved? = null
+
+    /** Main: what a backspace right after a commit restores. */
+    private class Reopen(val open: String, val groupCount: Int, val nextGroup: Int, val prefix: String,
+                         val suffix: String, val capitalize: Boolean, val context: List<String>,
+                         val t0: Long, val learnPrev: String?)
+    private var reopen: Reopen? = null
     /** How many groups [latest] read. */
     private var latestGroups = 0
 
@@ -142,6 +153,7 @@ object TapSwipeSpaceless {
     @JvmStatic
     fun onStartInputView(info: EditorInfo?) {
         resetStretch()
+        reopen = null
         val on = try { DataStoreHelper.getSetting(TapSwipeSpacelessSetting) } catch (e: Exception) { false }
         enabled = on && info != null && plainText(info.inputType)
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
@@ -151,7 +163,10 @@ object TapSwipeSpaceless {
 
     @JvmStatic
     fun onFinishInputView() {
+        reopenable = false
         if (stretchOpen) commitStretch(phantomSpace = false)
+        reopenable = true
+        reopen = null
         resetStretch()
     }
 
@@ -176,6 +191,7 @@ object TapSwipeSpaceless {
             if (candidatesStart >= 0) ic?.finishComposingText()
             countWpm(committedChars + shown.length)
             resetStretch()
+            reopen = null
         }
         if (!stretchOpen) {
             // Fixing mode only inside a word: letters on both sides of the cursor. Between words
@@ -220,6 +236,13 @@ object TapSwipeSpaceless {
                 // keyboard's normal typing, which types them exactly and learns the word. Typing a
                 // space or punctuation ends the word and spaceless typing resumes.
                 val peck = TapSwipePeckRequest.requested
+                // Only spaces (the period's double space) keep the last commit reopenable.
+                if (code != Constants.CODE_SPACE && code != Constants.CODE_DELETE) reopen = null
+                if (code == Constants.CODE_DELETE && !stretchOpen && reopen != null && tryReopen()) {
+                    mode = Mode.DELETE
+                    return true
+                }
+                if (code == Constants.CODE_DELETE) reopen = null
                 mode = when {
                     isLetter(code) && !editing && !peck -> Mode.STREAM
                     code == Constants.CODE_DELETE && stretchOpen -> Mode.DELETE
@@ -445,6 +468,8 @@ object TapSwipeSpaceless {
         val line = before.substringAfterLast('\n')
         contextWords = TapSwipeContext.words(line).takeLast(3)
         learnPrev = if (capitalize) null else contextWords.lastOrNull()
+        learnPrevAtOpen = learnPrev
+        reopen = null
         val gen = ++generation
         worker.execute {
             scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
@@ -599,10 +624,14 @@ object TapSwipeSpaceless {
         // Queued after every stroke, so it sees them all. If the last read skipped some, read now.
         // Pending frozen words and the open words come from the same reading, so they are taken
         // together on the worker.
+        var open = ""
         val all = try {
             worker.submit<String> {
                 val sc = scorer
                 if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
+                saved = if (sc != null && latest.isNotEmpty())
+                    Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups) else null
+                open = latest
                 pendingCommit.getAndSet("") + latest
             }.get(3000, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
@@ -619,7 +648,54 @@ object TapSwipeSpaceless {
         countWpm(committedChars)
         learn(all)
         Log.d(TAG, "committed (gen $gen): $all")
+        val keep = if (open.isNotEmpty() && reopenable) Reopen(open, groupCount, nextGroup, prefix, suffix,
+            capitalize, contextWords, stretchT0, learnPrevAtOpen) else null
         resetStretch()
+        reopen = keep
+    }
+
+    /** Set false by commits that must not be reopened (a cursor move, leaving the field). */
+    private var reopenable = true
+    private var learnPrevAtOpen: String? = null
+
+    /**
+     * A backspace right after a commit, with only spaces or end punctuation typed since: the
+     * committed open words come back, strokes and all, so a misread is fixed with backspaces on
+     * strokes instead of deleting through committed text. Words that froze earlier stay.
+     */
+    private fun tryReopen(): Boolean {
+        val r = reopen ?: return false
+        reopen = null
+        val ic = ime()?.currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(r.open.length + 12, 0)?.toString() ?: return false
+        val at = before.lastIndexOf(r.open)
+        if (at < 0) return false
+        val extra = before.substring(at + r.open.length)
+        if (extra.any { !it.isWhitespace() && it !in ".,?!" }) return false
+        val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest() ?: return false
+        il.spacelessReopen(r.open.length + extra.length, r.open)
+        stretchOpen = true
+        groupCount = r.groupCount
+        nextGroup = r.nextGroup
+        prefix = r.prefix
+        suffix = r.suffix
+        capitalize = r.capitalize
+        contextWords = r.context
+        stretchT0 = r.t0
+        learnPrev = r.learnPrev
+        committedChars = 0
+        wpmCounted = r.open.length
+        remember(r.open)
+        val gen = ++generation
+        worker.execute {
+            val s = saved ?: return@execute
+            saved = null
+            scorer = s.scorer; frozen.clear(); frozen.addAll(s.frozen); emitted = s.emitted
+            latest = s.latest; latestWords = s.words; latestStart = s.start; latestGroups = s.groups
+            pendingCommit.set("")
+        }
+        Log.d(TAG, "reopened (gen $gen): ${r.open}")
+        return true
     }
 
     /**

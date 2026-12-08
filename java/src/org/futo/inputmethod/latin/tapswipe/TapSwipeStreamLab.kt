@@ -67,6 +67,7 @@ object TapSwipeStreamLab {
                 if (intent.hasExtra("apartMax")) TapSwipeStreamScorer.APART_MAX_STROKES = intent.getIntExtra("apartMax", 3)
                 if (intent.hasExtra("double")) TapSwipeStreamScorer.DOUBLE_BONUS = intent.getFloatExtra("double", 3f)
                 if (intent.hasExtra("wordCost")) TapSwipeStreamSearch.WORD_COST = intent.getFloatExtra("wordCost", 12f)
+                if (intent.hasExtra("doubleApart")) TapSwipeStreamScorer.DOUBLE_APART = intent.getBooleanExtra("doubleApart", false)
                 Log.d(TAG, "scorer: edge ${TapSwipeStreamScorer.EDGE_COST} apartMax ${TapSwipeStreamScorer.APART_MAX_STROKES} " +
                     "double ${TapSwipeStreamScorer.DOUBLE_BONUS} wordCost ${TapSwipeStreamSearch.WORD_COST}")
             }
@@ -157,6 +158,8 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.EDGE_END = tune.optBoolean("edgeEnd", true)
             TapSwipeStreamScorer.TIMING_WEIGHT = tune.optDouble("timingWeight", 0.0).toFloat()
             TapSwipeStreamScorer.GAP_WEIGHT = tune.optDouble("gapWeight", 2.0).toFloat()
+            TapSwipeStreamScorer.OOV_LM_FLOOR = tune.optDouble("oovLmFloor", -100.0).toFloat()
+            TapSwipeStreamScorer.DOUBLE_APART = tune.optBoolean("doubleApart", false)
             TapSwipeStreamScorer.APOSTROPHE_COST = tune.optDouble("apostropheCost", 14.0).toFloat()
         }
         // The emulator's learned history is from simulator runs, not the user: off in the lab.

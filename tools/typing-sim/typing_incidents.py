@@ -20,7 +20,9 @@ def norm(w):
 
 
 def main():
-    ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+    specs = "--specs" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--specs"]
+    ev = [json.loads(l) for l in open(args[0]) if l.strip()]
     t0 = ev[0]["t"]
     prompt = [e for e in ev if e["type"] == "test_start"][0]["words"]
     pn = [norm(w) for w in prompt]
@@ -54,6 +56,12 @@ def main():
             if key and key == getattr(main, "last_key", None):
                 continue
             main.last_key = key
+            if specs:
+                # A replay window for replay_windows.py: the 3 s of strokes before the first delete.
+                want = norm(wrong[-1][0].split()[0]) if wrong else ""
+                if want:
+                    print(f"i{n}-{want}:{max(0, (tp - t0) / 1000 - 3.0):.1f}:{(tp - t0) / 1000 - 0.05:.1f}:{want}")
+                continue
             print(f"\n#{n} at {(tp - t0) / 1000:.1f}s  shown: …{tail}")
             for want, got, _ in wrong[-3:]:
                 print(f"   want {want!r:28} shown {got!r}")
