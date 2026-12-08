@@ -630,3 +630,20 @@ Tested and dropped: a check that a word starts and ends near its run's first and
 "best"; start only: 234). Apart decode up to 4 strokes: no change on the failed windows.
 New tool: tools/typing-sim/replay_windows.py replays chosen time windows of a recording into
 fresh fields, for checking single failures.
+
+## 2026-12-07. Emulator: snapshot start; long press after a handoff
+
+Emulator: every start was a cold boot (about a minute) with `-no-snapshot`, so the harness avoided
+restarts and the emulator's known host-memory leak (about 100 to 150 MB per app start) grew it to
+10 GB during window replays. Now `sim.py emulator snapshot` saves a prepared state once and every
+start loads it (`-snapshot sim-ready -no-snapshot-save`): ready in about 15 s, always the same
+state, restarted at 6 GB. The AVD has 3 GB of RAM (was 4): about 4.7 GB for the process. Rejected:
+Redroid (Android in a container on the host kernel, much lighter) needs binder modules on the
+Unraid host kernel; Cuttlefish is heavier than the emulator. The emulator with KVM is the usual
+Linux setup; the phone over wireless adb is the other common one.
+
+Long press (user report): after spaceless typing handed a held key back, FUTO started its own
+long-press timer from zero, so a long press took about twice as long; and the touch trail of that
+finger never ended, so its dot stayed. Now the handoff fires the long press at once (delete starts
+its own repeat), the wait uses the key's own time (half for fast keys), and the trail ends at the
+handoff.

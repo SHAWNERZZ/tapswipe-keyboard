@@ -70,6 +70,13 @@ class CaptureInk(private val color: Int, private val width: Float) {
         return traces.isNotEmpty()
     }
 
+    /** Every finger still down counts as lifted now, so its trace fades. */
+    fun endAll() {
+        val now = SystemClock.uptimeMillis()
+        open.values.forEach { it.upAt = now }
+        open.clear()
+    }
+
     fun clear() {
         open.clear()
         traces.clear()

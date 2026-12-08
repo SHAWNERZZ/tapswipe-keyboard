@@ -10,10 +10,11 @@ import datetime
 import json
 import os
 import shlex
+import subprocess
 import sys
 import time
 
-from simlib import finger, replay
+from simlib import emulator, finger, replay
 from simlib.device import Device
 from simlib.runner import Session
 
@@ -28,6 +29,9 @@ def main() -> None:
         parts = spec.split(":")
         name, a, b = parts[0], float(parts[1]), float(parts[2])
         want = parts[3] if len(parts) > 3 else None
+        # The emulator leaks host memory on every app start; a snapshot restart is cheap.
+        if emulator.ensure():
+            subprocess.run([sys.executable, "sim.py", "emulator", "ready"], capture_output=True)
         run_id = f"win-{name}-{datetime.datetime.now().strftime('%H%M%S')}"
         sess = Session(dev, run_id, finger.FingerParams())
         # Scorer settings (debug builds): the session restarts the keyboard, which resets them.

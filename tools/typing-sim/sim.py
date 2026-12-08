@@ -15,6 +15,7 @@ import math
 import os
 import random
 import subprocess
+import time
 import sys
 
 from simlib import finger
@@ -421,7 +422,7 @@ def main() -> None:
     p.add_argument("recording", help="a .jsonl recording: a phone typing test, or a run's recording.jsonl")
     p.set_defaults(fn=cmd_replay_recording)
     p = sub.add_parser("emulator", help="start, stop, restart, or show the emulator and its memory")
-    p.add_argument("action", choices=["start", "stop", "restart", "status"])
+    p.add_argument("action", choices=["start", "stop", "restart", "status", "snapshot", "ready"])
     p.set_defaults(fn=cmd_emulator)
     args = ap.parse_args()
     # Every command that drives the phone first makes sure the emulator runs, answers, and is under
@@ -432,11 +433,57 @@ def main() -> None:
     args.fn(args)
 
 
+APK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                   "build", "outputs", "apk", "unstable", "debug", "tapswipe-keyboard-unstable-debug.apk")
+# Sets the keyboard's settings on the emulator. Kept outside the repository: it is built from the
+# user's private settings backup. Set TYPING_SIM_PREFS to another script to override.
+PREFS_SCRIPT = os.environ.get("TYPING_SIM_PREFS", "/root/.claude/jobs/a6f1364c/tmp/setpref.sh")
+PREFS = "tapswipe_auto_space=true tapswipe_auto_split=true tapswipe_spaceless=true"
+
+
+def _keyboard_up(dev: Device) -> bool:
+    """Opens the test field and checks that the keyboard shows, retrying: right after an install
+    or a boot the first start sometimes leaves it hidden."""
+    for _ in range(5):
+        dev.start_target("ready")
+        time.sleep(3)
+        if "mInputShown=true" in dev.sh("dumpsys input_method", check=False):
+            return True
+    return False
+
+
+def _prepare(dev: Device) -> None:
+    dev.install(APK)
+    if os.path.exists(PREFS_SCRIPT):
+        subprocess.run(["bash", PREFS_SCRIPT] + PREFS.split(), capture_output=True)
+    dev.set_ime()
+    _keyboard_up(dev)
+
+
 def cmd_emulator(args) -> None:
+    if args.action == "snapshot":
+        # Cold boot once and save the prepared state; later starts load it in seconds.
+        emulator.snapshot(_prepare)
+        print(f"saved snapshot {emulator.SNAPSHOT}")
+        return
     if args.action in ("stop", "restart"):
         emulator.stop()
-    if args.action in ("start", "restart"):
+    if args.action in ("start", "restart", "ready"):
         emulator.ensure()
+    if args.action == "ready":
+        # The current build, installed only when it changed, and the keyboard showing.
+        dev = Device(emulator.SERIAL)
+        dev.root()
+        built = int(os.path.getmtime(APK))
+        stamp = dev.sh("cat /data/local/tmp/sim-apk-stamp 2>/dev/null", check=False).strip()
+        if stamp != str(built):
+            dev.install(APK)
+            if os.path.exists(PREFS_SCRIPT):
+                subprocess.run(["bash", PREFS_SCRIPT] + PREFS.split(), capture_output=True)
+            dev.set_ime()
+            dev.sh(f"echo {built} > /data/local/tmp/sim-apk-stamp")
+            print("installed the current build")
+        print("keyboard showing" if _keyboard_up(dev) else "keyboard did not show")
     rss = emulator.rss_mb()
     print("emulator: not running" if rss is None else f"emulator: running, {rss} MB")
 

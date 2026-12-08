@@ -792,6 +792,21 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mKeyboardActionListener.onReleaseKey(code, false);
     }
 
+    /**
+     * Spaceless typing hands a held key back: the keyboard gets the touch as a fresh press, and,
+     * since spaceless typing already waited the long-press time, the long press fires at once
+     * instead of after a second wait. Delete starts its own repeat instead. The touch's trail is
+     * ended here, because spaceless typing will not see the finger lift.
+     */
+    public void handOffHeldTouch(final MotionEvent down, final int code) {
+        if (mCaptureInk != null) mCaptureInk.endAll();
+        processMotionEvent(down);
+        if (code != Constants.CODE_DELETE) {
+            final PointerTracker tracker = PointerTracker.getPointerTracker(down.getPointerId(0));
+            tracker.onLongPressed();
+        }
+    }
+
     /** Trail of raw touches during the stream test; null until that test first runs. */
     private org.futo.inputmethod.latin.tapswipe.CaptureInk mCaptureInk;
 

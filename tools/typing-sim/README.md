@@ -125,3 +125,17 @@ Unit tests for the host: `python3 -m unittest discover -s tests`.
 scatter more than the default model: 0.24 of a key, not 0.15.
 
 Per-word replay of that recording matched the phone on 83 of 89 words.
+
+
+## Emulator: snapshot start (2026-12-07)
+
+The emulator leaks host memory on every app start inside it (about 100 to 150 MB each; see
+`simlib/emulator.py`). Restarts are now cheap instead of avoided:
+
+    pipenv run python sim.py emulator snapshot   # once, or after an AVD change: cold boot, prepare, save
+    pipenv run python sim.py emulator ready      # start from the snapshot (about 15 s), install the
+                                                 # current build if it changed, open the keyboard
+
+`ensure` restarts the emulator above 6 GB. The AVD has 3 GB of RAM (was 4), which keeps the
+emulator process near 4.7 GB after a start. Settings come from the script in `TYPING_SIM_PREFS`,
+which is built from the user's private settings backup and kept outside the repository.

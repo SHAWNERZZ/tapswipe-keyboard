@@ -244,7 +244,7 @@ object TapSwipeSpaceless {
                     Mode.SPACE -> { spaceStartY = e.y; spaceKeyHeight = key?.height ?: 100 }
                     else -> {}
                 }
-                if (mode != Mode.PASS) armHold(view, key?.width?.toFloat() ?: 100f)
+                if (mode != Mode.PASS) armHold(view, key)
                 return mode != Mode.PASS
             }
         }
@@ -286,9 +286,14 @@ object TapSwipeSpaceless {
      * or a swipe: the open words are committed, and the keyboard is given the touch as a fresh press
      * at the same spot, so a long press (accents, symbols, holding delete, the space bar) works.
      */
-    private fun armHold(view: MainKeyboardView, keyWidth: Float) {
-        holdSlop = keyWidth * 0.35f
-        val timeout = org.futo.inputmethod.latin.settings.Settings.getInstance().current.mKeyLongpressTimeout.toLong()
+    private var holdCode = 0
+
+    private fun armHold(view: MainKeyboardView, key: Key?) {
+        holdSlop = (key?.width?.toFloat() ?: 100f) * 0.35f
+        holdCode = key?.code ?: 0
+        // The keyboard's own long-press time for this key: half for keys marked fast.
+        var timeout = org.futo.inputmethod.latin.settings.Settings.getInstance().current.mKeyLongpressTimeout.toLong()
+        if (key?.isFastLongPress == true) timeout /= 2
         val task = Runnable {
             holdTask = null
             if (mode == Mode.NONE || mode == Mode.PASS) return@Runnable
@@ -301,7 +306,7 @@ object TapSwipeSpaceless {
             val props = arrayOf(MotionEvent.PointerProperties().apply { id = downPointer; toolType = MotionEvent.TOOL_TYPE_FINGER })
             val coords = arrayOf(MotionEvent.PointerCoords().apply { x = downX; y = downY; pressure = 1f; size = 1f })
             val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
-            try { view.processMotionEvent(down) } finally { down.recycle() }
+            try { view.handOffHeldTouch(down, holdCode) } finally { down.recycle() }
         }
         holdTask = task
         main.postDelayed(task, timeout)
