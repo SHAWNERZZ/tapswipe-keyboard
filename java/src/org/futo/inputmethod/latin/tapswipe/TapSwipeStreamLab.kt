@@ -157,6 +157,7 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.EDGE_COST = tune.optDouble("edgeCost", 0.0).toFloat()
             TapSwipeStreamScorer.EDGE_END = tune.optBoolean("edgeEnd", true)
             TapSwipeStreamScorer.TIMING_WEIGHT = tune.optDouble("timingWeight", 0.0).toFloat()
+            TapSwipeStreamScorer.TIMING_CAP = tune.optDouble("timingCap", 1000.0).toFloat()
             TapSwipeStreamScorer.GAP_WEIGHT = tune.optDouble("gapWeight", 2.0).toFloat()
             TapSwipeStreamScorer.OOV_LM_FLOOR = tune.optDouble("oovLmFloor", -100.0).toFloat()
             TapSwipeStreamScorer.DOUBLE_APART = tune.optBoolean("doubleApart", false)

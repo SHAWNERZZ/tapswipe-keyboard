@@ -680,3 +680,5 @@ typing_attempts). 574 words. Baseline 523 (91.1%).
   decoder does not offer at all: learning them through the Peck key is the way); apart decode for
   4 to 5 stroke runs with a double letter (no change; "apples" is not among the decoder's
   candidates for the user's strokes either way).
+- Dropped (2026-12-07): two-thumb timing penalty with a cap (weight 1 cap 3: 525; weight 2
+  cap 5: 522; against 526). It would decide "three"/"there", but costs more elsewhere.

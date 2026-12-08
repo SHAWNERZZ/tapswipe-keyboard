@@ -71,6 +71,7 @@ def main() -> None:
     ap.add_argument("--double-apart", action="store_true", help="apart decode for 4-5 stroke runs with a double letter")
     ap.add_argument("--oov-lm-floor", type=float, help="lowest LM score for dictionary words the LM lacks")
     ap.add_argument("--gap-weight", type=float, help="weight on the pause before a word edge")
+    ap.add_argument("--timing-cap", type=float)
     ap.add_argument("--timing-weight", type=float, help="weight on the two-thumb timing penalty")
     ap.add_argument("--apostrophe-cost", type=float)
     ap.add_argument("--start-only", action="store_true", help="edge check on word starts only")
@@ -109,7 +110,7 @@ def main() -> None:
                               ("unexpectedCost", args.unexpected_cost),
                               ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
                               ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max), ("edgeCost", args.edge_cost),
-                              ("timingWeight", args.timing_weight), ("gapWeight", args.gap_weight), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
+                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
     if args.double_apart:
         tune["doubleApart"] = True

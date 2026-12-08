@@ -181,7 +181,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
-                TIMING_WEIGHT * (timing?.get(it.word) ?: 0f) -
+                minOf(TIMING_CAP, TIMING_WEIGHT * (timing?.get(it.word) ?: 0f)) -
                 (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f)
             out.add(it.word to score)
         }
@@ -409,6 +409,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             }
             return ys.last()
         }
+
+        /** Most the two-thumb timing penalty can take: it tips close calls only. */
+        @JvmField var TIMING_CAP = 1000f
 
         /** Weight on the two-thumb timing penalty. 0 turns it off. */
         @JvmField var TIMING_WEIGHT = 0f
