@@ -64,7 +64,6 @@ import java.util.Date
 import java.util.Locale
 
 /** Prompt words shown before and after the current one. */
-private const val WINDOW_BEHIND = 3
 private const val WINDOW_AHEAD = 15
 
 /** Folder of word lists, in `java/assets-tapswipe/typing-tests/`. */
@@ -277,40 +276,6 @@ fun TypingTestScreen(navController: androidx.navigation.NavHostController? = nul
                 }
             }
 
-            if (prompt.isNotEmpty()) {
-                val typedWords = TypingTestScore.words(typed)
-                val strictCase = TypingTestScore.strictCaseFor(prompt)
-                val finished = TypingTestScore.finishedWordCount(typed)
-                // A window around the current word, so it never scrolls off while typing.
-                val from = (finished - WINDOW_BEHIND).coerceAtLeast(0)
-                val to = (finished + WINDOW_AHEAD).coerceAtMost(prompt.size)
-                Text("Word ${(finished + 1).coerceAtMost(prompt.size)} of ${prompt.size}",
-                    style = MaterialTheme.typography.labelMedium)
-                Text(
-                    buildAnnotatedString {
-                        for (i in from until to) {
-                            val w = prompt[i]
-                            val style = when {
-                                i < finished && i < typedWords.size ->
-                                    SpanStyle(color = if (TypingTestScore.exact(w, typedWords[i], strictCase)) good else bad)
-                                i == finished -> SpanStyle(color = textColor, fontWeight = FontWeight.Bold,
-                                    textDecoration = TextDecoration.Underline)
-                                else -> SpanStyle(color = textColor.copy(alpha = 0.6f))
-                            }
-                            withStyle(style) { append(w) }
-                            append(' ')
-                        }
-                        if (to < prompt.size) append('…')
-                    },
-                    fontSize = 20.sp,
-                    lineHeight = 30.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                        .padding(12.dp)
-                )
-            }
-
             AndroidView(
                 factory = { ctx ->
                     EditText(ctx).apply {
@@ -359,6 +324,43 @@ fun TypingTestScreen(navController: androidx.navigation.NavHostController? = nul
                 },
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // The prompt as one line under the text box, right above the keyboard: the word before
+            // the current one, then the current word, then what comes next. It moves along a word
+            // at a time instead of wrapping, so the next words are always in the same place.
+            if (prompt.isNotEmpty()) {
+                val typedWords = TypingTestScore.words(typed)
+                val strictCase = TypingTestScore.strictCaseFor(prompt)
+                val finished = TypingTestScore.currentWordIndex(prompt, typed)
+                val from = (finished - 1).coerceAtLeast(0)
+                val to = (finished + WINDOW_AHEAD).coerceAtMost(prompt.size)
+                Text(
+                    buildAnnotatedString {
+                        for (i in from until to) {
+                            val w = prompt[i]
+                            val style = when {
+                                i < finished && i < typedWords.size ->
+                                    SpanStyle(color = if (TypingTestScore.exact(w, typedWords[i], strictCase)) good else bad)
+                                i == finished -> SpanStyle(color = textColor, fontWeight = FontWeight.Bold,
+                                    textDecoration = TextDecoration.Underline)
+                                else -> SpanStyle(color = textColor.copy(alpha = 0.7f))
+                            }
+                            withStyle(style) { append(w) }
+                            append(' ')
+                        }
+                    },
+                    fontSize = 22.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Text("Word ${(finished + 1).coerceAtMost(prompt.size)} of ${prompt.size}",
+                    style = MaterialTheme.typography.labelMedium)
+            }
 
             result?.let { r ->
                 Text("Result", style = MaterialTheme.typography.titleMedium)

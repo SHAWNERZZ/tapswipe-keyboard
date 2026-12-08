@@ -33,6 +33,18 @@ object TypingTestScore {
     }
 
     /**
+     * The prompt word being typed now. As [finishedWordCount], but a last word that already
+     * matches its prompt word counts as done: with spaceless typing no space follows a word until
+     * the next one starts, so the highlight stayed a word behind.
+     */
+    fun currentWordIndex(prompt: List<String>, text: String): Int {
+        val n = finishedWordCount(text)
+        val w = words(text)
+        if (n < w.size && n < prompt.size && same(prompt[n], w[n])) return n + 1
+        return n
+    }
+
+    /**
      * Whether two words are the same word, ignoring case and end punctuation. Used to line typed
      * words up with prompt words, so that one punctuation slip does not shift every word after it.
      * Whether the word was typed right is [exact].

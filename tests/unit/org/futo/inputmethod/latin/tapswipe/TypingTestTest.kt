@@ -120,10 +120,11 @@ class TypingTestScoreTest {
         for (f in files) {
             val words = TypingTestScore.parseWordList(f.readText())
             assertTrue("${f.name} is empty", words.isNotEmpty())
-            // Letters and apostrophes, plus end punctuation (. , ? !) for the real-text lists. The
-            // score ignores end punctuation, so a prompt may carry it.
+            // Letters and apostrophes, plus end punctuation (. , ? !) for the real-text lists, and
+            // digits and quotes for the punctuation list. The score ignores end punctuation.
             assertTrue("${f.name} has a non-word", words.all { w ->
-                w.trimEnd('.', ',', '?', '!').let { core -> core.isNotEmpty() && core.all { it.isLetter() || it == '\'' } }
+                w.trimEnd('.', ',', '?', '!', '"').trimStart('"').let { core ->
+                    core.isNotEmpty() && core.all { it.isLetterOrDigit() || it == '\'' } }
             })
         }
     }
@@ -145,5 +146,14 @@ class TypingTestRecorderIdTest {
         assertNull(TypingTestRecorder.idFrom(TypingTestRecorder.MARKER + "="))
         assertFalse(TypingTestRecorder.isSafeId("a/b"))
         assertTrue(TypingTestRecorder.isSafeId("typingtest-20261111-120000-common-100"))
+    }
+
+    @Test
+    fun aLastWordThatMatchesCountsAsDone() {
+        // Spaceless typing: no space after the last word until the next one starts.
+        val prompt = listOf("I", "need", "a", "good", "cup")
+        assertEquals(4, TypingTestScore.currentWordIndex(prompt, "I need a good"))
+        assertEquals(3, TypingTestScore.currentWordIndex(prompt, "I need a goo"))
+        assertEquals(4, TypingTestScore.currentWordIndex(prompt, "I need a god "))
     }
 }
