@@ -721,3 +721,24 @@ Joined into one path, it jumps across the keyboard, and the decoder reads the ju
   it free.
 - Rejected: the second decode for every two-finger run (904, but 60% slower); only when finger order
   made one stream (901); with no cost for side-only words (902, "time" for "tomorrow").
+
+## 2026-12-10. Spaceless decode speed: smaller beams where they cost nothing
+
+The user found the per-thumb decode accurate but slow. Profile over the 8 recordings (`lab_all.sh
+NAME --profile`, `tools/typing-sim/profile_report.py`): 189 ms per stroke group on the emulator.
+The decoder's own split: beam search 69%, encoder 26%, language model 4%. A call costs 11 to 14 ms
+whatever the run length. Runs of 4 to 6 groups took 40% of the time and made 21 of 1000 words.
+
+- Kept: beam 32 for runs of 4 or more groups (300 before), beam 150 for the extra decodes (apart,
+  per thumb), no decode for a run with a pause over 1.2 s inside, apart decode for 2 strokes at
+  most (3 before). 902 -> 905 or 906, 189 -> 101 to 105 ms per group. Live replay: a 6-group
+  read 385 ms (564 to 601 before).
+- Rejected: beam 64 everywhere (883); beam 150 everywhere (901, many words change); beam 200 for
+  the main decode (902); the small beam for runs of 3 groups as well (901); runs capped at 4 groups
+  (898: "coffee shop", "sister", "simplest").
+- Why a pause limit of 1.2 s and not less: 2% of words over 2 groups had a pause over 500 ms
+  inside ("appointment" 672 ms, "have" 888 ms, "tonight" 1164 ms).
+- Note: the window setting does not change decode work. A new group only decodes runs that end
+  at it, and readings that end earlier never change, so their cached results stay valid.
+- Note: "tomorrow" flips between runs with the same settings: the decoder is not fully
+  deterministic on close calls. Differences of 1 word are noise.

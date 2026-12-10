@@ -91,6 +91,13 @@ def main() -> None:
     ap.add_argument("--compounds", action="store_true", help="offer two joined pieces as one known word")
     ap.add_argument("--side-only-cost", type=float, help="cost of a word only the per-thumb decode offered")
     ap.add_argument("--side-streams", type=int, help="streams by keyboard side: 1 instead, 2 as well")
+    ap.add_argument("--beam-main", type=int, help="decoder beam, main decode of short runs")
+    ap.add_argument("--beam-extra", type=int, help="decoder beam, extra decodes of short runs")
+    ap.add_argument("--beam-long", type=int, help="decoder beam, runs of --long-run groups or more")
+    ap.add_argument("--long-run", type=int)
+    ap.add_argument("--max-inner-gap", type=float, help="ms; a run with a longer pause inside is not decoded")
+    ap.add_argument("--decoder-beam", type=int, help="decoder beam width (300)")
+    ap.add_argument("--profile", action="store_true", help="decode time by kind and run length")
     ap.add_argument("--detail", action="store_true", help="dump each word's candidates and time-order inversion")
     ap.add_argument("--tap-letters", action="store_true", help="a run of taps is one letter per tap")
     ap.add_argument("--timing", action="store_true", help="re-rank two-thumb runs by stroke timing")
@@ -131,6 +138,13 @@ def main() -> None:
         tune["compounds"] = True
     if args.detail:
         tune["detail"] = True
+    if args.profile:
+        tune["profile"] = True
+    for key, val in (("beamMain", args.beam_main), ("beamExtra", args.beam_extra), ("beamLong", args.beam_long), ("longRun", args.long_run), ("maxInnerGap", args.max_inner_gap)):
+        if val is not None:
+            tune[key] = val
+    if args.decoder_beam is not None:
+        tune["decoderBeam"] = args.decoder_beam
     if args.side_only_cost is not None:
         tune["sideOnlyCost"] = args.side_only_cost
     if args.side_streams is not None:

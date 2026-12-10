@@ -110,7 +110,17 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     }
 
     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
-        cache.getOrPut("$from:$to:${context.joinToString(" ")}") { score(from, to, context) }
+        cache.getOrPut("$from:$to:${context.joinToString(" ")}") {
+            if (MAX_INNER_GAP_MS > 0f && (from + 1 until to).any { gapBefore(it) > MAX_INNER_GAP_MS }) emptyList()
+            else score(from, to, context)
+        }
+
+    /** The pause (ms) between group [i] - 1 lifting and group [i] touching down. */
+    private fun gapBefore(i: Int): Float {
+        val prevEnd = (bounds[i - 1] until bounds[i]).maxOf { strokes[it].seg.t.last() }
+        val start = (bounds[i] until bounds[i + 1]).minOf { strokes[it].seg.t.first() }
+        return start - prevEnd
+    }
 
     private fun score(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
         val part = strokes.subList(bounds[from], bounds[to])
@@ -150,11 +160,12 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // "apples" was tap a, tap p, then swipes p-l and e-s.
         val mixed = hasTap && part.size > 1 && (!APART_NEEDS_SWIPE || part.any { it.swipe }) &&
             (part.size <= APART_MAX_STROKES || (DOUBLE_APART && part.size <= 5 && repeats(part).isNotEmpty()))
-        var raw = if (mixed && TAP_RUNS_APART == 1) dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
-            else dict.labRecognize(joined(left), joined(right), context, topK)
+        val units = to - from
+        var raw = if (mixed && TAP_RUNS_APART == 1) timed("apart", units) { dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK, beamFor(units, true)) }
+            else timed("main", units) { dict.labRecognize(joined(left), joined(right), context, topK, beamFor(units, false)) }
         if (mixed && TAP_RUNS_APART == 2) {
             decodes++
-            val apart = dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK)
+            val apart = timed("apart", units) { dict.labRecognize(left.toTypedArray(), right.toTypedArray(), context, topK, beamFor(units, true)) }
             raw = (raw.orEmpty() + apart.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
         }
         // SIDE_STREAMS 3: only when finger order put every stroke in one stream, so strict time
@@ -164,14 +175,14 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             (SIDE_STREAMS == 2 || SIDE_STREAMS == 5 || (SIDE_STREAMS == 3 && part.none { it.right }) ||
                 (SIDE_STREAMS == 6 && mixesThumbs(part, byTime, thumbRight)))) {
             decodes++
-            val side = dict.labRecognize(joined(sideL.map { it.seg }), joined(sideR.map { it.seg }), context, topK)
+            val side = timed("thumb", units) { dict.labRecognize(joined(sideL.map { it.seg }), joined(sideR.map { it.seg }), context, topK, beamFor(units, true)) }
             val had = raw.orEmpty().map { it.word }.toSet()
             side.orEmpty().forEach { if (it.word !in had) sideOnly.add(it.word) }
             raw = (raw.orEmpty() + side.orEmpty()).sortedByDescending { it.score }.distinctBy { it.word }
         }
         if (apostrophe) {
             decodes++
-            val plain = dict.labRecognize(joined(left), joined(right), emptyList(), topK)
+            val plain = timed("apostrophe", units) { dict.labRecognize(joined(left), joined(right), emptyList(), topK) }
             if (plain != null && plain.any { it.word.contains('\'') }) raw = plain
         }
         // Two thumbs: penalize readings whose letter order goes against when each thumb touched
@@ -270,6 +281,32 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val first = part.filter { !it.right }.map { thumbOf[it] }.toSet()
         val second = part.filter { it.right }.map { thumbOf[it] }.toSet()
         return first.size > 1 || second.size > 1
+    }
+
+    /**
+     * The decoder's beam width for a run of [units] groups. The beam search is about 70% of decode
+     * time. Long runs rarely make a word, and an extra decode (apart, per thumb) only adds candidates.
+     */
+    private fun beamFor(units: Int, extra: Boolean): Int = when {
+        units >= LONG_RUN -> BEAM_LONG
+        extra -> BEAM_EXTRA
+        else -> BEAM_MAIN
+    }
+
+    /** Stream lab: decode count and milliseconds by kind and run length ("main:3"). Off by default. */
+    val profile = HashMap<String, DoubleArray>()
+
+    private inline fun <T> timed(kind: String, units: Int, f: () -> T): T {
+        if (!PROFILE) return f()
+        val t0 = System.nanoTime()
+        val r = f()
+        val e = profile.getOrPut("$kind:$units") { DoubleArray(2) }
+        e[0] += 1.0; e[1] += (System.nanoTime() - t0) / 1e6
+        dict.labLastTiming()?.let { tm ->
+            val parts = profile.getOrPut("split") { DoubleArray(tm.size) }
+            for (i in tm.indices) parts[i] += tm[i] / 1000.0
+        }
+        return r
     }
 
     /** Stream lab: whether units [from] until [to] hold a second-finger stroke. */
@@ -520,7 +557,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var DOUBLE_BONUS = 3f
 
         /** Only runs of at most this many strokes are also decoded apart: apart decodes are slow. */
-        @JvmField var APART_MAX_STROKES = 3
+        @JvmField var APART_MAX_STROKES = 2
 
         /** The apart decode only for runs that hold a swipe too (taps alone are read exactly). */
         @JvmField var APART_NEEDS_SWIPE = false
@@ -540,6 +577,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
          * 6 both only when a finger-order stream mixes the two thumbs.
          */
         @JvmField var SIDE_STREAMS = 6
+        /** Stream lab: fill [profile]. */
+        @JvmField var PROFILE = false
+        /** Decoder beam widths: see [beamFor]. */
+        @JvmField var BEAM_MAIN = 300
+        @JvmField var BEAM_EXTRA = 150
+        @JvmField var BEAM_LONG = 32
+        @JvmField var LONG_RUN = 4
+        /** A run with a longer pause inside is not one word, and is not decoded. 0: off. */
+        @JvmField var MAX_INNER_GAP_MS = 1200f
         /** Within this many keys of the middle, a lone stroke goes to the nearer thumb. */
         @JvmField var MIDDLE_KEYS = 0.6f
         /** Cost of a word only the per-thumb decode offered: a wrong thumb split also reads well. */

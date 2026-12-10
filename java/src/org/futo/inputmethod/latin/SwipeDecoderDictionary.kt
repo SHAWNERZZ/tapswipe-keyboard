@@ -879,16 +879,23 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
      */
     fun labRecognize(
         left: Array<SwipeDecoder.SwipeSeg>, right: Array<SwipeDecoder.SwipeSeg>, context: List<String>,
-        topK: Int = 4
+        topK: Int = 4, beam: Int = labBeam
     ): List<SwipeDecoder.Result>? {
         val decoder = getOrInitDecoder()
         val weights = appliedTrieWeights
         decoder.setContext(context)
         return synchronized(BinaryDictionary.sTrieUsageLock) {
             if (appliedTries?.isEmpty() != false || weights.isEmpty()) null
-            else decoder.recognize(left, right, topK = topK, beamWidth = BeamValues.highBeam, trieWeights = weights)
+            else decoder.recognize(left, right, topK = topK, beamWidth = beam, trieWeights = weights)
         }
     }
+
+    /** Beam width for spaceless decodes (labRecognize). */
+    @JvmField var labBeam = BeamValues.highBeam
+
+    /** Stream lab: the last decode's time split (resample, encoder, decoder, beam, LM, total; µs). */
+    fun labLastTiming(): FloatArray? = decoder?.lastTiming()?.let {
+        floatArrayOf(it.resampleUs, it.encoderUs, it.decoderUs, it.beamUs, it.lmUs, it.totalUs) }
 
     /** Stream lab: the language model's likely next words after [context]. */
     fun labPredict(context: List<String>): List<SwipeDecoder.Result> {
