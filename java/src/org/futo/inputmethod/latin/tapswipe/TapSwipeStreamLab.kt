@@ -332,8 +332,8 @@ object TapSwipeStreamLab {
                                 val list = predictions.getOrPut(context) { dict.labPredict(context) }
                                 val hit = list.firstOrNull { it.word.equals(w, ignoreCase = true) }
                                 // predictNext puts the language score in `score`; its lmScore is 0.
-                                val lm = hit?.score ?: if (w in TapSwipeSegmenter.COMMON_SHORT_WORDS ||
-                                    w in TapSwipeSegmenter.ONE_LETTER_WORDS) (list.minOfOrNull { it.score } ?: 0f) - 1f else null
+                                val lm = hit?.score ?: if (w in TapSwipeShortWords.COMMON_SHORT_WORDS ||
+                                    w in TapSwipeShortWords.ONE_LETTER_WORDS) (list.minOfOrNull { it.score } ?: 0f) - 1f else null
                                 if (lm != null) {
                                     var miss = 0f
                                     for (s in part) {

@@ -30,17 +30,13 @@ import org.futo.inputmethod.latin.TapSwipeLegacyTapRunSetting
 import org.futo.inputmethod.latin.TapSwipeMasterModeSetting
 import org.futo.inputmethod.latin.TapSwipeModeSetting
 import org.futo.inputmethod.latin.TapSwipeAdaptiveGeometrySetting
-import org.futo.inputmethod.latin.TapSwipeAutoSplitSetting
 import org.futo.inputmethod.latin.TapSwipeWordTrailsSetting
 import org.futo.inputmethod.latin.TapSwipeNintypeGesturesSetting
 import org.futo.inputmethod.latin.TapSwipeApostropheKeySetting
 import org.futo.inputmethod.latin.TapSwipeWpmSetting
 import org.futo.inputmethod.latin.TapSwipePeckCadenceSetting
-import org.futo.inputmethod.latin.TapSwipeAutoSpaceSetting
-import org.futo.inputmethod.latin.TapSwipeShortSwipeSplitSetting
 import org.futo.inputmethod.latin.TapSwipeSpacelessSetting
 import org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting
-import org.futo.inputmethod.latin.TapSwipeAutoSpaceDelaySetting
 import org.futo.inputmethod.latin.uix.settings.SettingSlider
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
@@ -98,6 +94,28 @@ val TapSwipeMenu = UserSettingsMenu(
             setting = TapSwipeModeSetting,
             icon = { Icon(painterResource(R.drawable.swipe_icon), contentDescription = null) }
         ),
+        // The only automatic spacing. Part of the input model, so it shows only while that is on.
+        userSettingToggleDataStore(
+            title = R.string.tapswipe_settings_spaceless,
+            subtitle = R.string.tapswipe_settings_spaceless_subtitle,
+            setting = TapSwipeSpacelessSetting,
+            icon = { Icon(painterResource(R.drawable.auto_space), contentDescription = null) }
+        ).copy(visibilityCheck = tapSwipeEnabled),
+        UserSetting(
+            name = R.string.tapswipe_settings_spaceless_window,
+            subtitle = R.string.tapswipe_settings_spaceless_window_subtitle,
+            visibilityCheck = { tapSwipeEnabled() && useDataStoreValue(TapSwipeSpacelessSetting) }
+        ) {
+            SettingSlider(
+                title = stringResource(R.string.tapswipe_settings_spaceless_window),
+                subtitle = stringResource(R.string.tapswipe_settings_spaceless_window_subtitle),
+                setting = TapSwipeSpacelessWindowSetting,
+                range = 0.0f..12.0f,
+                transform = { it.roundToInt() },
+                indicator = { if (it == 0) "Whole sentence" else "$it words" },
+                steps = 11
+            )
+        },
         UserSetting(
             name = R.string.tapswipe_settings_peck_cadence,
             subtitle = R.string.tapswipe_settings_peck_cadence_subtitle,
@@ -130,13 +148,6 @@ val TapSwipeMenu = UserSettingsMenu(
                 icon = { Icon(painterResource(R.drawable.push_pin), contentDescription = null) }
             ) {}
         },
-        userSettingNavigationItem(
-            title = R.string.tapswipe_settings_auto_spacing,
-            subtitle = R.string.tapswipe_settings_auto_spacing_subtitle,
-            style = NavigationItemStyle.HomeSecondary,
-            navigateTo = "tapswipeAutoSpacing",
-            icon = R.drawable.auto_space
-        ).copy(visibilityCheck = tapSwipeEnabled),
 
         // ---- Swiping ----
         section(R.string.tapswipe_section_swiping),
@@ -274,80 +285,6 @@ val TapSwipeMenu = UserSettingsMenu(
             )
             Spacer(Modifier.height(24.dp))
         }
-    )
-)
-
-/**
- * Automatic spacing: a sub-menu of the input model, marked as work in progress. The word split is
- * the only option so far; this is where the auto-spacing exploration will add more.
- */
-val TapSwipeAutoSpacingMenu = UserSettingsMenu(
-    title = R.string.tapswipe_settings_auto_spacing,
-    navPath = "tapswipeAutoSpacing", registerNavPath = true,
-    settings = listOf(
-        userSettingDecorationOnly {
-            Text(
-                stringResource(R.string.tapswipe_settings_auto_spacing_wip),
-                style = Typography.Small,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-        },
-        // Sits with the input-interpretation toggles rather than under tuning: it changes what a
-        // word is, which is the same kind of decision as where a tap is taken to have landed.
-        userSettingToggleDataStore(
-            title = R.string.tapswipe_settings_auto_split,
-            subtitle = R.string.tapswipe_settings_auto_split_subtitle,
-            setting = TapSwipeAutoSplitSetting,
-            icon = { Icon(painterResource(R.drawable.scissors), contentDescription = null) }
-        ),
-        userSettingToggleDataStore(
-            title = R.string.tapswipe_settings_spaceless,
-            subtitle = R.string.tapswipe_settings_spaceless_subtitle,
-            setting = TapSwipeSpacelessSetting,
-            icon = { Icon(painterResource(R.drawable.auto_space), contentDescription = null) }
-        ),
-        UserSetting(
-            name = R.string.tapswipe_settings_spaceless_window,
-            subtitle = R.string.tapswipe_settings_spaceless_window_subtitle,
-            visibilityCheck = { useDataStoreValue(TapSwipeSpacelessSetting) }
-        ) {
-            SettingSlider(
-                title = stringResource(R.string.tapswipe_settings_spaceless_window),
-                subtitle = stringResource(R.string.tapswipe_settings_spaceless_window_subtitle),
-                setting = TapSwipeSpacelessWindowSetting,
-                range = 0.0f..12.0f,
-                transform = { it.roundToInt() },
-                indicator = { if (it == 0) "Whole sentence" else "$it words" },
-                steps = 11
-            )
-        },
-        userSettingToggleDataStore(
-            title = R.string.tapswipe_settings_short_swipe_split,
-            subtitle = R.string.tapswipe_settings_short_swipe_split_subtitle,
-            setting = TapSwipeShortSwipeSplitSetting,
-            icon = { Icon(painterResource(R.drawable.scissors), contentDescription = null) }
-        ),
-        userSettingToggleDataStore(
-            title = R.string.tapswipe_settings_auto_space,
-            subtitle = R.string.tapswipe_settings_auto_space_subtitle,
-            setting = TapSwipeAutoSpaceSetting,
-            icon = { Icon(painterResource(R.drawable.auto_space), contentDescription = null) }
-        ),
-        UserSetting(
-            name = R.string.tapswipe_settings_auto_space_delay,
-            subtitle = R.string.tapswipe_settings_auto_space_delay_subtitle,
-            visibilityCheck = { useDataStoreValue(TapSwipeAutoSpaceSetting) }
-        ) {
-            SettingSlider(
-                title = stringResource(R.string.tapswipe_settings_auto_space_delay),
-                subtitle = stringResource(R.string.tapswipe_settings_auto_space_delay_subtitle),
-                setting = TapSwipeAutoSpaceDelaySetting,
-                range = 150.0f..800.0f,
-                transform = { (it / 50f).roundToInt() * 50 },
-                indicator = { "$it ms" },
-                steps = 12
-            )
-        },
     )
 )
 

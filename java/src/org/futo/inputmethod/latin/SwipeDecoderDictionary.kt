@@ -20,7 +20,6 @@ import org.futo.inputmethod.latin.common.InputPointers
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTouchModel
 import org.futo.inputmethod.latin.tapswipe.TapSwipeDecodeInput
 import org.futo.inputmethod.latin.tapswipe.TapSwipePersonal
-import org.futo.inputmethod.latin.tapswipe.TapSwipeSegmenter
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.settings.SettingsValues
 import org.futo.inputmethod.latin.settings.SettingsValuesForSuggestion
@@ -45,18 +44,6 @@ private const val SCORING_ASSET = "futo-swipe/scoring.json"
 
 /** How many next-word predictions a tapped word is looked up in. Not found means not a likely word. */
 private const val TAPPED_WORD_PREDICTIONS = 400
-
-/** A losing split reading within this many points of the one-word call is offered as an alternative. */
-private const val ALTERNATIVE_BAND = 8f
-
-/** How far below the least likely prediction an unexpected common short word scores. */
-private const val UNEXPECTED_TAPPED_WORD = 1f
-
-/**
- * Cost per tap of reading it as exactly its letter, times its squared distance from the key centre
- * in key sizes. A tap on the edge of its key costs 1. See TapSwipeSegmenter.Scorer.tapCost.
- */
-private const val TAP_MISS_COST = 4f
 
 @Serializable
 data class Input(
@@ -277,8 +264,7 @@ val TapSwipeModeSetting = SettingsKey(booleanPreferencesKey("tapswipe_mode"), fa
  * deliberately pecked rather than fluently typed. Below it the word is treated as ordinary typing
  * (legacy tap mode) and keeps autocorrect.
  */
-// 350 since 2026-11-13 (was 250): the auto space pause is 250 ms, and peck has to sit above it, or a
-// short tapped word typed at an easy pace became a peck word and lost its space.
+// 350 since 2026-11-13 (was 250), so a short tapped word typed at an easy pace stays a normal word.
 val TapSwipePeckCadenceSetting = SettingsKey(intPreferencesKey("tapswipe_peck_cadence_ms"), 350)
 
 /**
@@ -323,44 +309,17 @@ val TapSwipeApostropheKeyMigratedSetting =
     SettingsKey(booleanPreferencesKey("tapswipe_apostrophe_key_migrated"), false)
 
 /**
- * Lets one word break into two when a tapped word sits beside a swiped one.
- *
- * A word normally runs from one finalizer to the next, so tapping `i` after swiping `hello` folds
- * the tap into that word. This asks, on every stroke, whether the evidence reads better as two
- * words, and inserts the space itself when it does. See `docs/plans/WORD_SPLIT.md`.
- *
- * Off by default. It commits text on its own judgement, which nothing else in this fork does.
+ * Spaceless typing: taps and swipes with no spaces; the keyboard finds the words and the spaces over
+ * the whole stretch. The only automatic spacing. Works only while the TapSwipe input model
+ * ([TapSwipeModeSetting]) is on. See TapSwipeSpaceless. On by default.
  */
-val TapSwipeAutoSplitSetting =
-    SettingsKey(booleanPreferencesKey("tapswipe_auto_split"), false)
-
-/**
- * Auto space after a pause: a word that holds a swipe ends when no finger touches the keyboard for
- * [TapSwipeAutoSpaceDelaySetting] after the last lift. See [org.futo.inputmethod.latin.tapswipe.TapSwipeAutoSpace].
- * Off by default. Work in progress.
- */
-/**
- * Spaceless typing (experimental): taps and swipes with no spaces; the keyboard finds the words and
- * the spaces over the whole stretch. See TapSwipeSpaceless. Off by default.
- */
-val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_spaceless"), false)
+val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_spaceless"), true)
 
 /**
  * Spaceless typing: how many of the newest words the search may still change. Older words are final
  * and leave the search. 0 reads the whole stretch (the whole sentence) every time.
  */
 val TapSwipeSpacelessWindowSetting = SettingsKey(intPreferencesKey("tapswipe_spaceless_window"), 5)
-
-/** Experimental: a short swipe at either end of a burst may be a word of its own. Off. */
-val TapSwipeShortSwipeSplitSetting =
-    SettingsKey(booleanPreferencesKey("tapswipe_short_swipe_split"), false)
-
-val TapSwipeAutoSpaceSetting =
-    SettingsKey(booleanPreferencesKey("tapswipe_auto_space"), false)
-
-/** The pause, in milliseconds, after which [TapSwipeAutoSpaceSetting] presses space. */
-val TapSwipeAutoSpaceDelaySetting =
-    SettingsKey(intPreferencesKey("tapswipe_auto_space_delay_ms"), 250)
 
 /** What one tap of the backspace key removes. See [TapSwipeBackspaceTapSetting]. */
 object BackspaceTap {
@@ -749,54 +708,6 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
          * word commits, only the chosen string survives. Learning is gated on it: a word the beam
          * search barely preferred is not evidence about aim.
          */
-        /**
-         * The word segmenter's verdict for one stroke list. See [segmentationFor].
-         *
-         * [ranges] holds each word's strokes as from, to pairs.
-         */
-        class Segmentation(
-            @JvmField val generation: Int,
-            @JvmField val strokeCount: Int,
-            @JvmField val words: List<String>,
-            @JvmField val ranges: List<IntArray>,
-            /**
-             * The other reading, offered in the suggestion strip after the commit: the one-word
-             * reading after a split, or the best split reading (words joined by spaces) after a
-             * close one-word call. Null when there is none worth offering.
-             */
-            @JvmField val alternative: String? = null
-        )
-
-        @Volatile
-        private var lastSegmentation: Segmentation? = null
-
-        /** A rejoin verdict: [word] is the joined word, or null to keep the two words apart. */
-        class Rejoin(@JvmField val generation: Int, @JvmField val strokeCount: Int, @JvmField val word: String?)
-
-        @Volatile
-        private var lastRejoin: Rejoin? = null
-
-        /** The rejoin verdict for exactly this session generation and stroke count, or null. */
-        @JvmStatic
-        fun rejoinFor(generation: Int, strokeCount: Int): Rejoin? {
-            val r = lastRejoin ?: return null
-            return if (r.generation == generation && r.strokeCount == strokeCount) r else null
-        }
-
-        /**
-         * The segmenter's verdict for exactly this session generation and stroke count, or null.
-         *
-         * Computed on the decode thread after each full decode, read on the main thread when the word
-         * ends. The two checks are the invariant: a verdict may only be applied to the stroke list it
-         * was computed from. A stroke added since does not bump the generation, so the count is
-         * checked too.
-         */
-        @JvmStatic
-        fun segmentationFor(generation: Int, strokeCount: Int): Segmentation? {
-            val s = lastSegmentation ?: return null
-            return if (s.generation == generation && s.strokeCount == strokeCount) s else null
-        }
-
         @Volatile
         @JvmStatic
         var lastDecodeWord: String = ""
@@ -875,7 +786,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
 
     /**
      * Stream lab: decodes two streams after [context] with the last trie weights the keyboard used.
-     * Same call as the segmenter's part decode. Null when the tries are not loaded.
+     * Used by spaceless typing as well. Null when the tries are not loaded.
      */
     fun labRecognize(
         left: Array<SwipeDecoder.SwipeSeg>, right: Array<SwipeDecoder.SwipeSeg>, context: List<String>,
@@ -1153,161 +1064,6 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
      * 2026-11-11: 117 of 180 TapSwipe decodes in a typing test. Drop that last token when the cursor
      * is inside a word.
      */
-    /**
-     * Runs [TapSwipeSegmenter] over the finished strokes and stores the verdict for the finalizer.
-     *
-     * A swiped part is decoded on its own, with the tapped words before it as context. A tapped word
-     * is exact text, so it has no shape to fit: it scores as a perfect shape, which leaves the
-     * decoder's length bonus and the context model's view of that word coming next.
-     */
-    private fun segmentWord(
-        input: TapSwipeDecodeInput, context: List<String>, whole: Pair<String, Float>,
-        trieWeights: FloatArray
-    ) {
-        val started = System.nanoTime()
-        val strokes = input.strokes
-        val infos = strokes.map {
-            TapSwipeSegmenter.StrokeInfo(it.isSwipe,
-                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?', it.gesture)
-        }
-        // Nothing to judge: no swipe, or swipes at both ends with only one swipe in all (a short
-        // swipe at an end can be its own word only when another swipe is left for the middle).
-        TapSwipeSegmenter.SHORT_SWIPE_WORDS = DataStoreHelper.getSetting(TapSwipeShortSwipeSplitSetting)
-        if (infos.none { it.isSwipe } || (infos.first().isSwipe && infos.last().isSwipe &&
-                (infos.count { it.isSwipe } < 2 || !TapSwipeSegmenter.SHORT_SWIPE_WORDS))) {
-            // Nothing to judge: one word. Recorded, so the finalizer knows not to wait.
-            lastSegmentation = Segmentation(input.generation, strokes.size, listOf(whole.first),
-                listOf(intArrayOf(0, strokes.size)))
-            return
-        }
-        val scorer = partScorer(strokes, context, whole, trieWeights)
-        val result = TapSwipeSegmenter.segment(infos, context, scorer)
-        val ms = (System.nanoTime() - started) / 1_000_000f
-        if (result == null) {
-            lastSegmentation = Segmentation(input.generation, strokes.size, listOf(whole.first),
-                listOf(intArrayOf(0, strokes.size)))
-            return
-        }
-        val best = result.best
-        val alternative = if (best.isSplit) {
-            result.single?.words?.singleOrNull()
-        } else {
-            result.considered.filter { it.isSplit }.maxByOrNull { it.score }
-                ?.takeIf { it.score >= best.score - ALTERNATIVE_BAND }
-                ?.words?.joinToString(" ") { TapSwipeSegmenter.contextForm(it) }
-        }
-        lastSegmentation = Segmentation(input.generation, strokes.size, best.words,
-            best.pieces.map { intArrayOf(it.from, it.to) }, alternative)
-        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.segment(best.toString(),
-            result.considered.sortedByDescending { it.score }.take(6).joinToString(" | "),
-            input.generation, strokes.size, ms)
-        if (BuildConfig.DEBUG) Log.d("SwipeDecoderDictionary", "tapswipe SEGMENT ${"%.0f".format(ms)} ms: $best")
-    }
-
-    /**
-     * Decodes parts of a stroke list, and scores tapped words, for [TapSwipeSegmenter]. [whole] is
-     * the normal decode of all of [strokes] after [context], reused instead of decoding again; null
-     * when there is none.
-     */
-    private fun partScorer(
-        strokes: List<TapSwipeDecodeInput.StrokeSnapshot>, context: List<String>,
-        whole: Pair<String, Float>?, trieWeights: FloatArray
-    ): TapSwipeSegmenter.Scorer {
-        val decoder = getOrInitDecoder()
-        val scoring = decoder.scoring
-        val predictions = HashMap<List<String>, List<SwipeDecoder.Result>>()
-        return object : TapSwipeSegmenter.Scorer {
-            override fun decode(from: Int, to: Int, context2: List<String>): Pair<String, Float>? {
-                if (whole != null && from == 0 && to == strokes.size && context2 == context) return whole
-                val part = strokes.subList(from, to)
-                if (part.none { it.isSwipe }) return null
-                val left = part.filter { !it.right }.map { it.seg }.toMutableList()
-                val right = part.filter { it.right }.map { it.seg }.toMutableList()
-                if (left.isEmpty()) { left.addAll(right); right.clear() }
-                decoder.setContext(context2)
-                val r = synchronized(BinaryDictionary.sTrieUsageLock) {
-                    if (appliedTries?.isEmpty() != false) null
-                    // Four candidates, as the normal decode asks for: with one, the search dropped
-                    // `think` and returned `tink` for a clean swipe of `think`.
-                    else decoder.recognize(left.toTypedArray(), right.toTypedArray(), topK = 4,
-                        beamWidth = BeamValues.highBeam, trieWeights = trieWeights)
-                } ?: return null
-                // Your own words win close calls, but the score stays the decoder's: the reading's
-                // personal bonus is added once, by the segmenter, for the reading as a whole.
-                val top = r.maxByOrNull { it.score + TapSwipePersonal.wordBonus(it.word) } ?: return null
-                return top.word to top.score
-            }
-
-            override fun personal(words: List<String>): Float = TapSwipePersonal.readingBonus(words)
-
-            override fun tapCost(from: Int, to: Int): Float {
-                val half = normalizedKeyHalfExtent() ?: return 0f
-                var cost = 0f
-                for (i in from until to) {
-                    val s = strokes[i]
-                    if (s.isSwipe || s.codePoint <= 0 || s.seg.x.isEmpty()) continue
-                    val c = normalizedKeyPosition(s.codePoint) ?: continue
-                    val dx = (s.seg.x[0] - c[0]) / (half[0] * 2f)
-                    val dy = (s.seg.y[0] - c[1]) / (half[1] * 2f)
-                    cost += TAP_MISS_COST * (dx * dx + dy * dy)
-                }
-                return cost
-            }
-
-            override fun tappedWord(word: String, context2: List<String>): Float? {
-                val w = word.lowercase()
-                if (w.length == 1 && w !in TapSwipeSegmenter.ONE_LETTER_WORDS) return null
-                val list = predictions.getOrPut(ArrayList(context2)) {
-                    decoder.setContext(context2)
-                    decoder.predictNext(TAPPED_WORD_PREDICTIONS)
-                }
-                val hit = list.firstOrNull { it.word.equals(w, ignoreCase = true) }
-                org.futo.inputmethod.latin.tapswipe.TypingTestEvents.tappedWordScore(w,
-                    context2.takeLast(3).joinToString(" "), hit?.score ?: 0f, hit?.lmScore ?: 0f, hit != null)
-                val lm = when {
-                    hit != null -> hit.lmScore
-                    // A common short word the model does not expect here: allowed, but scored below
-                    // every word it does expect.
-                    w in TapSwipeSegmenter.COMMON_SHORT_WORDS || w in TapSwipeSegmenter.ONE_LETTER_WORDS ->
-                        (list.minOfOrNull { it.lmScore } ?: 0f) - UNEXPECTED_TAPPED_WORD
-                    // Not a likely next word and not a common one: not a word that stands alone.
-                    else -> return null
-                }
-                return scoring.alpha * lm + scoring.beta * w.length
-            }
-        }
-    }
-
-    /**
-     * The rejoin check: whether the previous word (ended by the auto space after a pause) and this
-     * word read better as one word. Stores the verdict for [rejoinFor]. See
-     * [TapSwipeSegmenter.rejoin].
-     */
-    private fun rejoinCheck(input: TapSwipeDecodeInput, ngramContext: NgramContext?, trieWeights: FloatArray) {
-        if (input.prefixStrokes.isEmpty() || input.strokes.isEmpty()) return
-        if (!DataStoreHelper.getSetting(TapSwipeAutoSpaceSetting)) return
-        val started = System.nanoTime()
-        val combined = input.prefixStrokes + input.strokes
-        val infos = combined.map {
-            TapSwipeSegmenter.StrokeInfo(it.isSwipe,
-                if (it.codePoint > 0) Character.toLowerCase(it.codePoint.toChar()) else '?', it.gesture)
-        }
-        // The previous word is committed text, so it is the last context word. The joined reading
-        // replaces it, so it must not be its own context.
-        var ctx = contextWordsBeforeComposing(ngramContext)
-        if (ctx.isNotEmpty() && ctx.last().equals(input.prefixWord, ignoreCase = true)) ctx = ctx.dropLast(1)
-        val word = try {
-            TapSwipeSegmenter.rejoin(infos, input.prefixStrokes.size, input.prefixWord, ctx,
-                partScorer(combined, ctx, null, trieWeights))
-        } catch (t: Throwable) {
-            Log.e("SwipeDecoderDictionary", "rejoin check failed", t)
-            null
-        }
-        lastRejoin = Rejoin(input.generation, input.strokes.size, word)
-        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.rejoinCheck(input.prefixWord, word ?: "",
-            input.strokes.size, (System.nanoTime() - started) / 1_000_000f, TapSwipeSegmenter.lastRejoinDetail)
-    }
-
     private fun contextWordsBeforeComposing(ngramContext: NgramContext?): List<String> {
         val line = ngramContext?.fullContext?.lineSequence()?.lastOrNull() ?: return emptyList()
         val words = org.futo.inputmethod.latin.tapswipe.TapSwipeContext.words(line).takeLast(10)
@@ -1345,11 +1101,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         useHighBeam: Boolean,
         trieWeights: FloatArray
     ): ArrayList<SuggestedWords.SuggestedWordInfo>? {
-        if (!input.hasSwipe) {
-            // A word of taps after an auto space may still belong to the word before (cat + s).
-            rejoinCheck(input, ngramContext, trieWeights)
-            return null
-        }
+        if (!input.hasSwipe) return null
         if (input.isEmpty) return null
 
         val decoder = getOrInitDecoder()
@@ -1417,7 +1169,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         val penalties = timingPenalties.indices.map { timingPenalties[it] + apostrophePenalties[it] }
         // Keep the decoder's usual four candidates after re-ranking, so nothing downstream changes.
         // Words you type often win close calls (TapSwipePersonal). Only the order changes: scores
-        // stay the decoder's, and the segmenter adds the bonus to each reading itself.
+        // stay the decoder's.
         val personal = if (useHighBeam) results.map { TapSwipePersonal.wordBonus(it.word) } else List(results.size) { 0f }
         val order = (if (apostropheVisited || personal.any { it > 0f })
             results.indices.sortedByDescending { results[it].score - penalties[it] + personal[it] }
@@ -1439,20 +1191,6 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
                 normalizedKeyPosition('l'.code))
         }
         val ranked = order.map { results[it] }
-
-        // Where the words are, when tap runs sit at the ends of the stroke list. Decided here, on the
-        // decode thread, right after the decode of every finished stroke, and read by the finalizer.
-        if (useHighBeam && input.strokes.size >= 2 && ranked.isNotEmpty()
-            && DataStoreHelper.getSetting(TapSwipeAutoSplitSetting)) {
-            val top = order[0]
-            try {
-                segmentWord(input, contextWordsBeforeComposing(ngramContext),
-                    results[top].word to (results[top].score - penalties[top]), trieWeights)
-            } catch (t: Throwable) {
-                Log.e("SwipeDecoderDictionary", "segmentation failed", t)
-            }
-        }
-        if (useHighBeam) rejoinCheck(input, ngramContext, trieWeights)
 
         // Only the high-beam pass asks for more than one candidate, and it is the one that runs at
         // the end of a stroke - which is exactly the decode a commit will be based on.

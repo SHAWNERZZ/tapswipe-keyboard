@@ -438,7 +438,7 @@ APK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 # Sets the keyboard's settings on the emulator. Kept outside the repository: it is built from the
 # user's private settings backup. Set TYPING_SIM_PREFS to another script to override.
 PREFS_SCRIPT = os.environ.get("TYPING_SIM_PREFS", "/root/.claude/jobs/a6f1364c/tmp/setpref.sh")
-PREFS = "tapswipe_auto_space=true tapswipe_auto_split=true tapswipe_spaceless=true"
+PREFS = "tapswipe_mode=true tapswipe_spaceless=true"
 
 
 def _keyboard_up(dev: Device) -> bool:

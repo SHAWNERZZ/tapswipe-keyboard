@@ -1,8 +1,9 @@
 # Automatic word split
 
 **Superseded 2026-11-13.** The eager split described here was retired.
-The segmenter now decides once, when the word ends; see
-`docs/plans/AUTO_SPACING.md`. Kept as history.
+The segmenter then decided once, when the word ended; see
+`docs/history/AUTO_SPACING.md`. The whole feature was removed on
+2026-12-10, replaced by spaceless typing. Kept as history.
 
 Agreed 2026-08-23. Not yet complete. Behind
 `TapSwipeAutoSplitSetting`, off by default.

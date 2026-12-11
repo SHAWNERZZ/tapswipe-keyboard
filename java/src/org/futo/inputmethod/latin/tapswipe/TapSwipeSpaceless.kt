@@ -154,7 +154,11 @@ object TapSwipeSpaceless {
     fun onStartInputView(info: EditorInfo?) {
         resetStretch()
         reopen = null
-        val on = try { DataStoreHelper.getSetting(TapSwipeSpacelessSetting) } catch (e: Exception) { false }
+        // Part of the TapSwipe input model: off whenever the input model is off.
+        val on = try {
+            DataStoreHelper.getSetting(TapSwipeSpacelessSetting) &&
+                DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeModeSetting)
+        } catch (e: Exception) { false }
         enabled = on && info != null && plainText(info.inputType)
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
         wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 5 }

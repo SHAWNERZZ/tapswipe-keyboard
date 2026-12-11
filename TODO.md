@@ -23,15 +23,6 @@ drop a task. Date each Done entry.
   the main decode first, then add the extra decodes (about 70 ms per
   group shown). Open: butter/bitter, quiet/quite, hand/Hans; 21 of 35
   two-finger misreads lack the wanted word among the candidates.
-- **Bug in today's keyboard, found 2026-11-29:** the split check's
-  tapped-word score (`SwipeDecoderDictionary.partScorer.tappedWord`)
-  reads `lmScore` from `predictNext`, which is always 0 (the value is in
-  `score`), and weighs it by `scoring.alpha`, which is 0 for this model.
-  The real weights are about 0.89 per language point and 3.56 per
-  letter. So tapped words get no language score and about 1 point per
-  letter. The split constants (TIE, LEAD_LETTER_COST, ...) were tuned
-  around this. Fixing it needs a retune with split_check.py. Not started.
-
 - **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
   "Learned from your typing" screen; the next highest was 38. 65535 is
   -1 in the history's 16-bit count, so a "minus one use" most likely ran
@@ -90,8 +81,8 @@ Ordered by what the user is likely to hit most.
 Smaller and housekeeping:
 
 - Simulator: adaptive geometry learning (on in the user's settings) keeps
-  learning through a run, so later cases drift (edge_check "Paris",
-  "cat" pass alone, fail late in a full run). Reset the touch model
+  learning through a run, so later cases drift ("Paris" and "cat"
+  passed alone and failed late in a full run). Reset the touch model
   between cases, or run with learning off.
 
 - Wire n-gram probability through the `Dictionary` base class (a second
@@ -107,6 +98,13 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-10. Spaceless typing is the only automatic spacing. Removed
+  word split, short-swipe split, space after a pause, rejoin, the
+  segmenter and their settings, tests and simulator scripts. Spaceless
+  is on by default and works only while the input model is on; its
+  toggle and window sit on the main TapSwipe page. Dropped with it: the
+  split check's tapped-word score bug (found 2026-11-29). Old notes in
+  `docs/history/AUTO_SPACING.md` and `docs/history/WORD_SPLIT.md`.
 - 2026-11-29. Stream test (TapSwipe settings, Tools): types nothing,
   records touches, shows a fading trail. Reader:
   `tools/typing-sim/stream_read.py`.

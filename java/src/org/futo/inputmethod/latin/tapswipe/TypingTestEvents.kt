@@ -158,47 +158,11 @@ object TypingTestEvents {
         TypingTestRecorder.emit(TypingTestRecorder.event("pick").put("word", word).put("index", index))
     }
 
-    @JvmStatic
-    /** The word segmenter's verdict for one stroke list, with every reading it scored. */
-    fun segment(best: String, readings: String, generation: Int, strokes: Int, ms: Float) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("segment")
-            .put("best", best).put("readings", readings).put("gen", generation).put("strokes", strokes)
-            .put("ms", ms))
-    }
-
     /** Personal history bonuses for the decoder's candidates. See TapSwipePersonal. */
     @JvmStatic
     fun personal(words: List<String>, bonus: List<Float>) = ifActive {
         TypingTestRecorder.emit(TypingTestRecorder.event("personal")
             .putStrings("words", words).putFloats("bonus", bonus.toFloatArray()))
-    }
-
-    /** A tapped word's language score, raw, for calibrating the segmenter. */
-    @JvmStatic
-    fun tappedWordScore(word: String, context: String, score: Float, lm: Float, found: Boolean) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("tapped_word")
-            .put("word", word).put("context", context).put("score", score).put("lm", lm)
-            .put("found", found))
-    }
-
-    /** The finalizer committed a segmented stroke list as several words. */
-    /** The auto space timer: armed, cancelled, fired, or stale (fired on a word that changed). */
-    @JvmStatic
-    fun autoSpace(what: String, delayMs: Int) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("auto_space").put("what", what).put("delay", delayMs))
-    }
-
-    /** The rejoin check: [joined] is the joined word, or empty when the words stay apart. */
-    @JvmStatic
-    fun rejoinCheck(prefix: String, joined: String, strokes: Int, ms: Float, detail: String) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("rejoin_check").put("prefix", prefix)
-            .put("joined", joined).put("strokes", strokes).put("ms", ms).put("detail", detail))
-    }
-
-    /** A rejoin was applied: the previous word and this one became [joined]. */
-    @JvmStatic
-    fun rejoined(prefix: String, joined: String) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("rejoin").put("prefix", prefix).put("joined", joined))
     }
 
     /** An alternative reading was offered in the suggestion strip. */
@@ -213,23 +177,5 @@ object TypingTestEvents {
     fun alternativePicked(shown: String, alternative: String) = ifActive {
         TypingTestRecorder.emit(TypingTestRecorder.event("alternative_picked").put("shown", shown)
             .put("alternative", alternative))
-    }
-
-    /** The finalizer waited for the segmenter. */
-    @JvmStatic
-    fun segmentWait(ms: Int, arrived: Boolean) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("segment_wait").put("ms", ms).put("arrived", arrived))
-    }
-
-    @JvmStatic
-    fun segmentCommitted(words: String, strokes: Int) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("segment_commit")
-            .put("words", words).put("strokes", strokes))
-    }
-
-    @JvmStatic
-    fun split(head: String, at: Int, strokes: Int) = ifActive {
-        TypingTestRecorder.emit(TypingTestRecorder.event("split")
-            .put("head", head).put("at", at).put("strokes", strokes))
     }
 }

@@ -19,24 +19,8 @@ class TapSwipeDecodeInput(
     @JvmField val hasSwipe: Boolean,
     @JvmField val generation: Int,
     /** Stroke timing in session order, for the soft order across streams. Empty mid-swipe. */
-    @JvmField val timings: List<TapSwipeTimingOrder.Timing> = emptyList(),
-    /** The finished strokes in session order, for the word segmenter. Empty mid-swipe. */
-    @JvmField val strokes: List<StrokeSnapshot> = emptyList(),
-    /** The previous word's strokes, when this word may rejoin it. See TapSwipeSession.Prefix. */
-    @JvmField val prefixStrokes: List<StrokeSnapshot> = emptyList(),
-    /** The previous word as committed, or empty. */
-    @JvmField val prefixWord: String = ""
+    @JvmField val timings: List<TapSwipeTimingOrder.Timing> = emptyList()
 ) {
-    /** One finished stroke: what the segmenter needs to decode part of the word on its own. */
-    class StrokeSnapshot(
-        @JvmField val isSwipe: Boolean,
-        @JvmField val codePoint: Int,
-        @JvmField val seg: SwipeDecoder.SwipeSeg,
-        @JvmField val right: Boolean,
-        /** See TapSwipeSession.Stroke.gesture. */
-        @JvmField val gesture: Int = -1
-    )
-
     val isEmpty: Boolean get() = left.isEmpty() && right.isEmpty()
 
     val segmentCount: Int get() = left.size + right.size

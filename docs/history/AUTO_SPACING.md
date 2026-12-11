@@ -1,5 +1,9 @@
 # Auto spacing
 
+**Removed 2026-12-10.** Space after a pause, the end-of-word segmenter
+and rejoin were deleted. Spaceless typing (`TapSwipeSpaceless`) is now
+the only automatic spacing. Kept as history.
+
 Exploration, 2026-11-12. A proposal only. Nothing here is built.
 Supersedes nothing yet: `WORD_SPLIT.md` stays the plan for the split
 judge, and becomes one layer of this design.

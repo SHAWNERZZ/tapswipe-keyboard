@@ -35,8 +35,8 @@ object TapSwipeInputBuilder {
         var hasSwipe = session.hasSwipe
 
         // One copy for everything below. Each read of session.strokes is a fresh copy, and the main
-        // thread can add a stroke between two reads, so the streams, the timings, and the
-        // snapshots would describe different stroke lists.
+        // thread can add a stroke between two reads, so the streams and the timings would describe
+        // different stroke lists.
         val finished = session.strokes
         for (s in finished) {
             if (s.hand == TapSwipeSession.Hand.RIGHT) right.add(s.toSeg()) else left.add(s.toSeg())
@@ -116,26 +116,12 @@ object TapSwipeInputBuilder {
             }
         }
 
-        val snapshots = if (liveSegments != null) emptyList() else finished.map { s ->
-            TapSwipeDecodeInput.StrokeSnapshot(s.kind == TapSwipeSession.Kind.SWIPE, s.codePoint, s.toSeg(),
-                s.hand == TapSwipeSession.Hand.RIGHT, s.gesture)
-        }
-
-        val prefix = if (liveSegments != null) null else session.prefix
-        val prefixSnapshots = prefix?.strokes?.map { s ->
-            TapSwipeDecodeInput.StrokeSnapshot(s.kind == TapSwipeSession.Kind.SWIPE, s.codePoint, s.toSeg(),
-                s.hand == TapSwipeSession.Hand.RIGHT, s.gesture)
-        } ?: emptyList()
-
         return TapSwipeDecodeInput(
             left.toTypedArray(),
             right.toTypedArray(),
             hasSwipe,
             session.generation,
-            timings,
-            snapshots,
-            prefixSnapshots,
-            prefix?.word ?: ""
+            timings
         )
     }
 }

@@ -15,7 +15,7 @@ class TapSwipePersonalTest {
     @After fun clear() { TapSwipePersonal.source = null }
 
     @Test fun noHistoryNoBonus() {
-        assertEquals(0f, TapSwipePersonal.readingBonus(listOf("because")), 0f)
+        assertEquals(0f, TapSwipePersonal.wordBonus("because"), 0f)
     }
 
     @Test fun theFirstUsesCountMost() {
@@ -28,15 +28,13 @@ class TapSwipePersonalTest {
         assertEquals(1f, TapSwipePersonal.strength(500), 1e-4f)
     }
 
-    @Test fun aSplitCountsItsPairsNotItsWords() {
-        TapSwipePersonal.source = Counts(mapOf("be" to 20, "cage" to 0, "because" to 9), emptyMap())
-        assertEquals(0f, TapSwipePersonal.readingBonus(listOf("be", "cage")), 0f)
-        assertTrue(TapSwipePersonal.readingBonus(listOf("because")) > 0.5f * TapSwipePersonal.WORD_WEIGHT)
+    @Test fun aWordTypedOftenGetsMostOfTheBonus() {
+        TapSwipePersonal.source = Counts(mapOf("because" to 9), emptyMap())
+        assertTrue(TapSwipePersonal.wordBonus("because") > 0.5f * TapSwipePersonal.WORD_WEIGHT)
     }
 
     @Test fun caseDoesNotHideAWord() {
         TapSwipePersonal.source = Counts(mapOf("because" to 5), mapOf(("I" to "want") to 4))
         assertTrue(TapSwipePersonal.wordBonus("Because") > 0f)
-        assertTrue(TapSwipePersonal.readingBonus(listOf("i", "want")) > 0f)
     }
 }

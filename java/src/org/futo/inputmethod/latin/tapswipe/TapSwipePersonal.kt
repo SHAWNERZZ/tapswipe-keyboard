@@ -30,9 +30,6 @@ object TapSwipePersonal {
     /** Bonus for a whole word at [FULL_COUNT] uses. Tuned 2026-11-14 on "because" and "another". */
     @JvmField var WORD_WEIGHT = 6f
 
-    /** Bonus for a split whose word pairs have [FULL_COUNT] uses. */
-    @JvmField var PAIR_WEIGHT = 6f
-
     /** Uses at which the bonus is full. */
     @JvmField var FULL_COUNT = 20
 
@@ -62,18 +59,4 @@ object TapSwipePersonal {
     /** Bonus for one word, for choosing among the decoder's candidates. */
     @JvmStatic
     fun wordBonus(word: String): Float = WORD_WEIGHT * strength(wordCount(word))
-
-    /**
-     * Bonus for a reading of a stroke list. One word: how often you type that word. Several words:
-     * how often you type them in that order, the mean over each pair. A split's own words do not
-     * count one by one: "be" is common, but "be cage" is not something you type.
-     */
-    @JvmStatic
-    fun readingBonus(words: List<String>): Float {
-        if (words.isEmpty()) return 0f
-        if (words.size == 1) return wordBonus(words[0])
-        var sum = 0f
-        for (i in 1 until words.size) sum += strength(pairCount(words[i - 1], words[i]))
-        return PAIR_WEIGHT * sum / (words.size - 1)
-    }
 }

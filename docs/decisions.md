@@ -742,3 +742,19 @@ whatever the run length. Runs of 4 to 6 groups took 40% of the time and made 21 
   at it, and readings that end earlier never change, so their cached results stay valid.
 - Note: "tomorrow" flips between runs with the same settings: the decoder is not fully
   deterministic on close calls. Differences of 1 word are noise.
+
+## 2026-12-10. Spaceless typing is the only automatic spacing
+
+The user found spaceless typing accurate and asked for it to replace the older automatic spacing.
+Removed: word split (`TapSwipeWordSplit`, the end-of-word segmenter `TapSwipeSegmenter`), short-swipe
+split, space after a pause (`TapSwipeAutoSpace` and its countdown bar), rejoin, split debug, their
+four settings, scenarios, unit tests and simulator scripts. The two short-word lists the spaceless
+scorer uses moved to `TapSwipeShortWords`. Backup before the removal: branch and tar.gz.
+
+- Kept: a spaceless toggle, on by default, shown only while the TapSwipe input model is on, and
+  spaceless off whenever the input model is off. Its window slider shows only while it is on.
+- Rejected: spaceless always on with no toggle. The user wanted a way to type with spaces.
+- Rejected: keeping the old features hidden behind their settings. Nobody used them alongside
+  spaceless, and their hooks ran in the commit, backspace and touch paths of every word.
+- Kept as they were: Peck cadence, Legacy tap run, word trails.
+- Kept as history: `docs/history/AUTO_SPACING.md`, `docs/history/WORD_SPLIT.md`.

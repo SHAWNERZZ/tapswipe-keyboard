@@ -2,8 +2,8 @@ package org.futo.inputmethod.latin.tapswipe
 
 /**
  * Finds the words, and the word edges, in a stream of taps and swipes typed with no spaces.
- * Experimental: used by the stream lab (TapSwipeStreamLab) on stream test recordings, not by the
- * keyboard yet. See `docs/decisions.md`, 2026-11-29.
+ * The search behind spaceless typing (TapSwipeSpaceless), and the stream lab (TapSwipeStreamLab)
+ * on recordings. See `docs/decisions.md`, 2026-11-29.
  *
  * The stream is a list of units. A unit is one stroke, or several strokes that overlapped in time
  * (one two-thumb gesture). A word edge can fall between any two units, never inside one: in the
