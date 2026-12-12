@@ -16,7 +16,7 @@ import re
 import time
 
 from simlib.device import APP_DIR, PKG, Device
-from stream_read import lab_data, load
+from stream_read import lab_data, load, newest_layout
 
 LAB = f"{APP_DIR}/files/stream-lab"
 ACTION = "org.futo.inputmethod.latin.tapswipe.STREAM_LAB"
@@ -46,6 +46,51 @@ def align(target: list[str], got: list[str]) -> list[tuple[str | None, str | Non
         else:
             out.append((None, got[j - 1])); j -= 1
     return out[::-1]
+
+
+def tap_all(data: dict, lay: dict, style: str, seed: int = 1) -> dict:
+    """Replaces every attempt's strokes with one tap per letter of its target text.
+
+    Taps land with the user's measured scatter and per-key offsets (params-user-20261111.json).
+    style "even": the same gap between all taps, so timing says nothing about word edges.
+    style "pause": 200 ms more before each new word. Punctuation in the text ends a chunk, as a
+    space or period key would.
+    """
+    import random
+    prm = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "params-user-20261111.json")))
+    sigma, bias = prm.get("tap_sigma", 0.18), prm.get("tap_bias", {})
+    keys = {}
+    for k in lay["keys"]:
+        c = k["code"]
+        if 65 <= c <= 90:
+            c += 32
+        keys[c] = k
+    rng = random.Random(seed)
+    for a in data["attempts"]:
+        chunks, cur, t, g = [], [], 0, 0
+        for piece in re.findall(r"[A-Za-z']+|[.,?!]", a["text"]):
+            if piece in ".,?!":
+                chunks.append({"punct": piece, "strokes": cur}); cur = []
+                t += 400
+                continue
+            if cur:
+                t += 200 if style == "pause" else 0
+            for ch in piece.lower():
+                k = keys.get(ord(ch))
+                if k is None:
+                    continue
+                bx, by = bias.get(ch, bias.get("*", [0, 0]))
+                x = k["x"] + k["w"] / 2 + (bx + rng.gauss(0, sigma)) * k["w"] + lay["padLeft"]
+                y = k["y"] + k["h"] / 2 + (by + rng.gauss(0, sigma)) * k["h"] + lay["padTop"] - lay["verticalCorrection"]
+                hold = rng.randint(55, 95)
+                cur.append({"swipe": False, "code": ord(ch), "right": False, "group": g,
+                            "p": [[round(x), round(y), t], [round(x), round(y), t + hold]]})
+                g += 1
+                t += hold + rng.randint(110, 230)
+        if cur:
+            chunks.append({"punct": "", "strokes": cur})
+        a["chunks"] = chunks
+    return data
 
 
 def main() -> None:
@@ -106,11 +151,16 @@ def main() -> None:
     ap.add_argument("--fix", action="append", default=[], metavar="ID:WANT=TYPED",
                     help="score against what was really typed, e.g. 7.1:send=tell")
     ap.add_argument("--joins", action="store_true", help="print the join diagnosis")
+    ap.add_argument("--tap-all", choices=["even", "pause"],
+                    help="type every target letter as a tap instead of the recorded strokes")
     ap.add_argument("--out", default="runs/stream-lab")
     ap.add_argument("--timeout", type=float, default=2400)
     args = ap.parse_args()
 
-    data = lab_data(load(args.recording))
+    events = load(args.recording)
+    data = lab_data(events)
+    if args.tap_all:
+        data = tap_all(data, newest_layout(events), args.tap_all)
     tune = {k: v for k, v in (("wordCost", args.word_cost), ("skipTapCost", args.skip_tap_cost),
                               ("beam", args.beam), ("lmWeight", args.lm_weight),
                               ("contexts", args.contexts), ("contextWords", args.context_words),

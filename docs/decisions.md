@@ -789,3 +789,24 @@ lone tap it cannot fit as a stray, so the letter never reached the text.
   accent).
 - Deferred: slow taps starting Peck automatically. To be measured on the recordings first
   (TODO.md, Next).
+
+## 2026-12-12. Tapping every letter: the 6-group word cap
+
+Experiment (user's question): the benchmark sentences typed as one tap per letter, no swipes, with
+the user's measured tap scatter and per-key offsets (`stream_lab.py --tap-all even|pause`). 96%
+of the made-up taps land on their own key.
+
+| Run | Words of 988 | ms per group (median) |
+|---|---|---|
+| Real strokes, today | 905 | about 90 to 115 |
+| Taps, even rhythm | 839 | about 88 |
+| Taps, 200 ms pause before words | 845 | about 87 |
+| Taps, word cost 16 / 20 | 846 / 838 | about 88 |
+| Taps, words up to 12 groups | 939 | about 120 |
+| Real strokes, words up to 12 groups | 906 | 85 to 162 (the two stream tests slower) |
+
+Finding: a word may span at most 6 stroke groups (`TapSwipeStreamSearch.MAX_UNITS`), and each tap
+is a group, so a word tapped letter by letter cannot be longer than 6 letters ("meet in", "some
+thing", "a not her"). Word cost does not help. Not decided yet: raise the cap for runs that are
+only taps, which keeps swipe runs at 6 and their speed. Caveat: the taps are simulated, cleaner in
+rhythm than real tapping.
