@@ -307,13 +307,6 @@ fun PersonalDictionaryLanguageList() {
     ScrollableList {
         ScreenTitle(stringResource(R.string.edit_personal_dictionary), showBack = true, navController = nav)
         NavigationItem(
-            title = "Learned from your typing",
-            subtitle = "The words and word pairs you type most",
-            style = NavigationItemStyle.HomeSecondary,
-            navigate = { nav!!.navigate("learnedWords") },
-            icon = painterResource(R.drawable.bar_chart_2)
-        )
-        NavigationItem(
             title = stringResource(R.string.user_dict_settings_all_languages),
             subtitle = pluralStringResource(R.plurals.personal_dictionary_language_word_count, allLanguagesCount, allLanguagesCount),
             style = NavigationItemStyle.MiscNoArrow,

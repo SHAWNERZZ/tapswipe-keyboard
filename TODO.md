@@ -34,32 +34,28 @@ drop a task. Date each Done entry.
   check-and-update inside one write task; repair counts above, say,
   10000 when reading. Not started; user moved on to a redesign talk.
 
-- Phone test of the two-thumb gesture fix (da8c26429): "its", "should",
-  "splitting", "different". Unknown: whether "Above" -> "A voice" and
-  "weird" -> "were I" are fixed; they may be separate strokes, which the
-  gesture rule does not cover. A recording with those words would show.
-- Decide: short-swipe split on by default? With the gesture rule: 11/14
-  on the short-swipe list (off: 5/14), one wrong ("today" swiped as two
-  separate strokes -> "to say"), none of the user's old wrong splits in
-  replay.
 - Phone test of the personal bonus: "because" and "another" in real use.
 - Possible: forget or edit a learned word from the "Learned from your
   typing" screen. Needs to go through the running keyboard.
-- Ask the user: push `dev` and release v0.9.1? Not pushed: short-swipe
-  split (now off by default), the split capital fix ("Also, did you"),
-  correction chips.
+- Ask the user: push `dev` and release v0.9.1? `dev` is 41 commits ahead
+  of GitHub since v0.9.0 (2026-11-14). The main new work is spaceless
+  typing, which replaced the old automatic spacing. Confirm with the user
+  before any push or release.
 
-- Phone use of the current dev APK (auto space, tapped short words, peck
-  by pause, backspace space-first, capitalization fixes). Report what
-  feels off; a typing test with a `text-*` list gives numbers.
+- Phone use of the current dev APK with spaceless typing: two-thumb words
+  ("its", "should", "different"), the Peck key for words the dictionary
+  lacks, backspace taking back a stroke, the suggestion strip, and
+  capitalization. Report what feels off. The next typing test gives
+  numbers.
 
 ## Next
 
 - **First-run tutorial** (asked 2026-11-14), like the original Nintype's:
   a walkthrough page for the TapSwipe input model (taps and swipes in one
-  word, peck mode, backspace) and one for auto spacing (the pause, the
-  bar, short tapped words, the period by space, the alternative chip).
-  Shown on first use, and reachable from TapSwipe settings.
+  word, peck mode, backspace) and one for spaceless typing (type with no
+  spaces, the words stay open, backspace takes back a stroke, the Peck
+  key, the suggestion strip). Shown on first use, and reachable from
+  TapSwipe settings.
 
 Ordered by what the user is likely to hit most.
 
@@ -85,8 +81,9 @@ Smaller and housekeeping:
   passed alone and failed late in a full run). Reset the touch model
   between cases, or run with learning off.
 
-- Wire n-gram probability through the `Dictionary` base class (a second
-  opinion for the segmenter; the context model already scores pairs).
+- Possible: wire n-gram probability through the `Dictionary` base class
+  as one more input for the spaceless scorer (the context model already
+  scores pairs). Reworded from "a second opinion for the segmenter".
 - `CLAUDE.md` is over 190 lines; the shared rule says under 100. Propose
   cuts to the user before editing.
 - Delete `MIGRATION.md` and `tapswipe-claude-v2.zip` from the main

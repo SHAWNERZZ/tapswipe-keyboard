@@ -256,6 +256,13 @@ val TapSwipeMenu = UserSettingsMenu(
         // ---- Tools ----
         section(R.string.tapswipe_section_tools),
         userSettingNavigationItem(
+            title = R.string.tapswipe_settings_learned_words,
+            subtitle = R.string.tapswipe_settings_learned_words_subtitle,
+            style = NavigationItemStyle.HomeSecondary,
+            navigateTo = "learnedWords",
+            icon = R.drawable.bar_chart_2
+        ),
+        userSettingNavigationItem(
             title = R.string.tapswipe_settings_typing_test,
             subtitle = R.string.tapswipe_settings_typing_test_subtitle,
             style = NavigationItemStyle.HomeSecondary,
