@@ -51,6 +51,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         TapSwipeStreamSearch.Group(n == 1 && !strokes[bounds[g]].swipe)
     }
 
+    /** True when group [g] is one tap. */
+    fun isTapGroup(g: Int): Boolean = g in 0 until groupCount &&
+        bounds[g + 1] - bounds[g] == 1 && !strokes[bounds[g]].swipe
+
+    /** The tapped letter of group [g], which must be one tap ([isTapGroup]). */
+    fun tapLetter(g: Int): Char = strokes[bounds[g]].letter
+
     /** Adds one finished group of strokes. */
     fun addGroup(group: List<Stroke>) {
         if (group.isEmpty()) return

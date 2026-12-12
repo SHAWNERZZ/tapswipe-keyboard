@@ -1583,16 +1583,34 @@ public final class InputLogic {
      * before it, as typed words do. Not in fields that turn learning off.
      */
     public void spacelessLearn(final java.util.List<String> words, @androidx.annotation.Nullable final String before) {
+        spacelessLearn(words, before, null);
+    }
+
+    /**
+     * Learns spaceless words. [peckWord], when set, was picked as typed (the crosshair choice), so it
+     * is force-learned like a Peck word, even when no dictionary knows it.
+     */
+    public void spacelessLearn(final java.util.List<String> words, @androidx.annotation.Nullable final String before,
+            @androidx.annotation.Nullable final String peckWord) {
         final SettingsValues settingsValues = Settings.getInstance().getCurrent();
         String prev = before;
-        for (final String w : words) {
-            if (w.isEmpty()) continue;
-            final NgramContext ctx = prev == null ? NgramContext.BEGINNING_OF_SENTENCE
-                    : new NgramContext(new NgramContext.WordInfo(prev));
-            performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1);
-            prev = w;
+        mSpacelessPeckLearn = peckWord;
+        try {
+            for (final String w : words) {
+                if (w.isEmpty()) continue;
+                final NgramContext ctx = prev == null ? NgramContext.BEGINNING_OF_SENTENCE
+                        : new NgramContext(new NgramContext.WordInfo(prev));
+                performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1);
+                prev = w;
+            }
+        } finally {
+            mSpacelessPeckLearn = null;
         }
     }
+
+    /** See spacelessLearn: the word being learned as a Peck word, or null. */
+    @androidx.annotation.Nullable
+    private String mSpacelessPeckLearn;
 
     /** Words spaceless typing put in the suggestion strip, so a pick of one goes back to it. */
     @androidx.annotation.Nullable
@@ -1602,13 +1620,15 @@ public final class InputLogic {
      * Spaceless typing shows choices for its last open word: the current reading first (the middle
      * slot), then the next best words for the same strokes.
      */
-    public void spacelessShowSuggestions(final java.util.List<String> words) {
+    public void spacelessShowSuggestions(final java.util.List<String> words, final int peckIndex) {
         mSpacelessSuggestions = new java.util.ArrayList<>(words);
         final ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
         int score = words.size();
-        for (final String w : words) {
-            infos.add(new SuggestedWordInfo(w, "", 1000 + score--, SuggestedWordInfo.KIND_CORRECTION,
-                    null, 0, 0, SuggestedWordInfo.NOT_AN_INDEX, null));
+        for (int i = 0; i < words.size(); i++) {
+            final SuggestedWordInfo info = new SuggestedWordInfo(words.get(i), "", 1000 + score--,
+                    SuggestedWordInfo.KIND_CORRECTION, null, 0, 0, SuggestedWordInfo.NOT_AN_INDEX, null);
+            info.mTapSwipePeck = i == peckIndex;
+            infos.add(info);
         }
         mIme.showSuggestionStrip(new SuggestedWords(infos, null, null, false, false, false,
                 SuggestedWords.INPUT_STYLE_TYPING, SuggestedWords.NOT_A_SEQUENCE_NUMBER));
@@ -1900,7 +1920,8 @@ public final class InputLogic {
         // Spaceless typing: a choice for its last open word replaces only that word.
         if (mSpacelessSuggestions != null && mSpacelessSuggestions.contains(suggestion)) {
             mSpacelessSuggestions = null;
-            if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.pickSuggestion(suggestion)) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.pickSuggestion(suggestion,
+                    suggestionInfo.mTapSwipePeck)) {
                 final InputTransaction t = new InputTransaction(settingsValues,
                         event, SystemClock.uptimeMillis(), mSpaceState, keyboardShiftState);
                 t.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
@@ -3734,7 +3755,8 @@ public final class InputLogic {
         // Only affects words that are actually OOV; known words already have a real frequency.
         // Not in a password field. Peck is forced there, so without this check every password
         // would be force-learned as a valid word and become swipeable afterwards.
-        final boolean forceValidWord = isTapSwipePeckWord() && isTapSwipeLearningAllowed();
+        final boolean forceValidWord = (isTapSwipePeckWord() || suggestion.equalsIgnoreCase(mSpacelessPeckLearn))
+                && isTapSwipeLearningAllowed();
 
         mIme.addToHistory(suggestion, wasAutoCapitalized,
                 ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive,

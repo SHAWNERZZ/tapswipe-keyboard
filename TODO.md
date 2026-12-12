@@ -50,6 +50,12 @@ drop a task. Date each Done entry.
 
 ## Next
 
+- **Test: slow taps start Peck automatically** (asked 2026-12-12). Measure
+  on the 8 recordings whether the gaps between taps inside a spelled-out
+  word separate from those inside normally typed words. Earlier pause
+  rules failed on 1.3 to 1.6 s pauses between words, so look only at
+  gaps inside a tap run. Offline first; no keyboard change until it
+  separates cleanly.
 - **First-run tutorial** (asked 2026-11-14), like the original Nintype's:
   a walkthrough page for the TapSwipe input model (taps and swipes in one
   word, peck mode, backspace) and one for spaceless typing (type with no
@@ -95,6 +101,12 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-12. Peck without the Peck key: the strip's left slot offers
+  the taps at the end of the stretch, exactly as typed, marked with the
+  crosshair (a lone "b" the search dropped as a stray now shows there).
+  A flick down on the space bar toggles Peck for the next word.
+- 2026-12-12. "Learned from your typing" moved to TapSwipe settings,
+  Tools.
 - 2026-12-10. Spaceless typing is the only automatic spacing. Removed
   word split, short-swipe split, space after a pause, rejoin, the
   segmenter and their settings, tests and simulator scripts. Spaceless

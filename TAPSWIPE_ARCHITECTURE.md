@@ -61,6 +61,12 @@ word back to `SWIPE` mode.
 | `PECK`      | swipe-free, slow inter-tap cadence; the Peck mode action | Literal commit. Force-learn. Borders visible. Morphing off. |
 | `LEGACY_TAP`| swipe-free run of quick taps across words     | Stock behavior including autocorrect.                        |
 
+Two more ways in, since 2026-12-12: a flick down on the space bar toggles
+the same request (`PointerTracker.maybeFireSpaceSwipeDown`, and
+`TapSwipeSpaceless` when words are open). And spaceless typing offers the
+taps at the end of the stretch, exactly as typed, in the strip's left
+slot with the crosshair; a pick commits and force-learns them.
+
 The Peck mode toolbar action (`PeckModeAction`, `TapSwipePeckRequest`)
 puts one word in `PECK`. The finalizer clears it. A settings button pins
 it next to voice input.

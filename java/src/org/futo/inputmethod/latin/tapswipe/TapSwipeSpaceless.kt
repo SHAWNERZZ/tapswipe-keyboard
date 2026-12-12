@@ -99,10 +99,10 @@ object TapSwipeSpaceless {
      * Committed words go into the user history, as typed words do, so the personal bonus knows
      * them. A word picked from the suggestion strip is learned as picked.
      */
-    private fun learn(text: String) {
+    private fun learn(text: String, peckWord: String? = null) {
         val words = Regex("[\\p{L}']+").findAll(text).map { it.value }.toList()
         if (words.isEmpty()) return
-        org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessLearn(words, learnPrev)
+        org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessLearn(words, learnPrev, peckWord)
         learnPrev = words.last()
     }
 
@@ -120,6 +120,14 @@ object TapSwipeSpaceless {
     /** The same, as words, and whether they start the stretch (prefix and capital). */
     private var latestWords: List<String> = emptyList()
     private var latestStart = true
+    /**
+     * The Peck choice for the last word: the letters of the taps that end it, typed exactly.
+     * [peckTaps] is how many tap groups they are, counted from the end of the stretch, and
+     * [peckWhole] says they are the whole word. Empty when there is none.
+     */
+    private var peckWord = ""
+    private var peckTaps = 0
+    private var peckWhole = false
     /**
      * Frozen words formatted and waiting for the main thread to commit. A reading can be dropped as
      * stale, but its frozen words must still reach the screen, so they travel here, not in the
@@ -285,6 +293,14 @@ object TapSwipeSpaceless {
             Mode.PASS -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; false }
             Mode.DELETE -> { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) mode = Mode.NONE; true }
             Mode.SPACE -> {
+                // A flick down on the space bar: Peck the next word. Fired while moving, because a
+                // flick past the bottom edge may never deliver a clean lift.
+                if (e.actionMasked == MotionEvent.ACTION_MOVE && org.futo.inputmethod.keyboard.internal.BackspaceSwipeUp
+                        .isTriggered((e.x - downX).toInt(), -(e.y - spaceStartY).toInt(), spaceKeyHeight)) {
+                    mode = Mode.DELETE  // swallows the rest of the touch
+                    TapSwipePeckRequest.toggle()
+                    return true
+                }
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
                     mode = Mode.NONE
                     val up = spaceStartY - e.y > spaceKeyHeight * 0.4f
@@ -533,9 +549,26 @@ object TapSwipeSpaceless {
                 val cands = sc.words(sp[0], sp[1], ctx)
                 if (BuildConfig_DEBUG) Log.d(TAG, "last word after $ctx: " +
                     cands.take(5).joinToString { "${it.first} %.1f".format(it.second) })
-                listOf(cur) + cands.map { it.first }
-                    .filter { !it.equals(cur, ignoreCase = true) }.distinctBy { it.lowercase() }.take(2)
-            } else emptyList()
+                // The taps at the end of the stretch, as typed: a Peck word without the Peck key
+                // ("b", "hmm"). They may end the last word, or follow it as taps the search dropped
+                // as strays (a lone "b" after "plan"). Offered unless the reading already is exactly
+                // those letters.
+                val end = sc.groupCount
+                var k = 0
+                while (k < end - sp[0] && sc.isTapGroup(end - 1 - k)) k++
+                val typed = (end - k until end).map { sc.tapLetter(it) }.joinToString("")
+                val whole = k == end - sp[0]
+                val offer = k > 0 && typed.all { it.isLetter() || it == '\'' } && typed.any { it.isLetter() } &&
+                    !(whole && typed.equals(cur, ignoreCase = true))
+                peckWord = if (offer) typed else ""
+                peckTaps = if (offer) k else 0
+                peckWhole = whole
+                val others = cands.map { it.first }
+                    .filter { !it.equals(cur, ignoreCase = true) && !(offer && it.equals(typed, ignoreCase = true)) }
+                    .distinctBy { it.lowercase() }
+                // Slot order: the middle shows the reading, the left the Peck choice.
+                if (offer) listOf(cur, typed) + others.take(1) else listOf(cur) + others.take(2)
+            } else { peckWord = ""; peckTaps = 0; emptyList() }
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
@@ -562,7 +595,9 @@ object TapSwipeSpaceless {
             val text = latest
             if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
             val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
-            main.post { applyReading(gen, text, shownChoices) }
+            val peckIndex = if (peckWord.isNotEmpty()) 1 else -1
+            if (BuildConfig_DEBUG) Log.d(TAG, "choices $shownChoices peck=$peckIndex")
+            main.post { applyReading(gen, text, shownChoices, peckIndex) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
@@ -578,10 +613,10 @@ object TapSwipeSpaceless {
     }
 
     /** Main thread: commits words that froze, then shows the open words if the reading is current. */
-    private fun applyReading(gen: Int, open: String, choices: List<String>) {
+    private fun applyReading(gen: Int, open: String, choices: List<String>, peckIndex: Int) {
         if (!stretchOpen) return
         if (gen == generation && choices.isNotEmpty()) {
-            org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessShowSuggestions(choices)
+            org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessShowSuggestions(choices, peckIndex)
         }
         val fresh = pendingCommit.getAndSet("")
         if (fresh.isNotEmpty()) {
@@ -708,16 +743,29 @@ object TapSwipeSpaceless {
     /**
      * A choice from the suggestion strip for the last open word: that word is replaced, and the
      * open words are committed, with a space to come before the next word.
+     *
+     * [peck]: the crosshair choice, the word's last taps typed exactly. When those taps are only the
+     * end of the word ("plan" swiped, "b" tapped, read as "plans"), the strokes before them are read
+     * again on their own and the taps become a word of their own. The word is learned as a Peck word.
      */
     @JvmStatic
-    fun pickSuggestion(word: String): Boolean {
+    fun pickSuggestion(word: String, peck: Boolean = false): Boolean {
         if (!stretchOpen) return false
         val kb = imeKeyboard()
         val (pending, words, start) = try {
             worker.submit<Triple<String, List<String>, Boolean>> {
                 val sc = scorer
                 if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
-                Triple(pendingCommit.getAndSet(""), latestWords, latestStart)
+                var ws: List<String> = latestWords
+                if (peck && sc != null && peckWord.isNotEmpty() && !peckWhole) {
+                    val head = sc.groupCount - peckTaps
+                    val ctx = (contextWords + frozen).takeLast(3)
+                    val before = if (head > 0) TapSwipeStreamSearch.search(sc.groups().take(head), ctx, sc)
+                        .firstOrNull()?.words ?: emptyList() else emptyList()
+                    // The last word stands for the taps; it is replaced below.
+                    ws = before.filter { it.isNotEmpty() } + "?"
+                }
+                Triple(pendingCommit.getAndSet(""), ws, latestStart)
             }.get(1500, TimeUnit.MILLISECONDS)
         } catch (e: Exception) { return false }
         val ws = words.toMutableList()
@@ -731,8 +779,8 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(text, 1); it.finishComposingText() }
         committedChars += text.length
         countWpm(committedChars)
-        learn(text)
-        Log.d(TAG, "picked $word: $text")
+        learn(text, if (peck) word else null)
+        Log.d(TAG, "picked $word${if (peck) " (peck)" else ""}: $text")
         resetStretch()
         return true
     }
@@ -747,7 +795,7 @@ object TapSwipeSpaceless {
         shown = ""
         generation++
         committedChars = 0
-        worker.execute { scorer = null; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
+        worker.execute { scorer = null; peckWord = ""; peckTaps = 0; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

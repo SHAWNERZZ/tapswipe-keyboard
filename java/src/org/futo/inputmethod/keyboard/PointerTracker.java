@@ -217,6 +217,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     /** Whether this touch has already deleted a word with an upward swipe. */
     private boolean mBackspaceSwipeUpFired;
 
+    /** Whether this touch has already toggled Peck mode with a downward flick on the space bar. */
+    private boolean mSpaceSwipeDownFired;
+
 
     /**
      * When a plain tap released the delete key, so a slide starting soon after can tell that it
@@ -893,6 +896,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             // each step while the origin stays put, since escalation measures total travel.
             mBackspaceSlide = new BackspaceSlideMode.State(x, 0, 0);
             mBackspaceSwipeUpFired = false;
+            mSpaceSwipeDownFired = false;
             // Decided here, once, rather than during the slide. mStartTime is this touch's own
             // down time on the same clock as the release stamp below. eventTime elsewhere in this
             // class runs on a different clock and is deliberately not compared with it.
@@ -1119,6 +1123,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
 
         final SettingsValues settingsValues = Settings.getInstance().getCurrent();
+
+        if (!sInGesture && mIsSlidingCursor && oldKey != null && oldKey.getCode() == Constants.CODE_SPACE
+                && maybeFireSpaceSwipeDown(x, y, settingsValues)) {
+            mLastX = x;
+            mLastY = y;
+            return;
+        }
 
         if (!sInGesture && mIsSlidingCursor && oldKey != null && oldKey.getCode() == Constants.CODE_SPACE) {
             boolean allowedBySettings = (mSpacebarLongPressed && settingsValues.mSpacebarHoldMode == Settings.SPACEBAR_MODE_CURSOR)
@@ -1372,6 +1383,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             sActiveSlideWordMode = false;
             return;
         }
+        if (mSpaceSwipeDownFired) {
+            // The flick toggled Peck mode; the space key itself does nothing.
+            return;
+        }
         if (mIsTrackingForActionDisabled) {
             return;
         }
@@ -1562,6 +1577,31 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return longpressTimeout * 2;
         }
         return longpressTimeout;
+    }
+
+    /**
+     * A downward flick on the space bar toggles Peck mode for the next word (TapSwipe only). Fires
+     * while moving, like the backspace swipe-up below, because a flick past the bottom edge cancels
+     * the touch before any release.
+     *
+     * @return true when it fired and the rest of this stroke should be ignored
+     */
+    private boolean maybeFireSpaceSwipeDown(final int x, final int y, final SettingsValues settingsValues) {
+        if (mSpaceSwipeDownFired) return true;
+        if (mCursorMoved || mDownKey == null) return false;
+        if (!DataStoreHelper.getSetting(SwipeDecoderDictionaryKt.getTapSwipeModeSetting())) return false;
+        // A vertical language swipe owns up and down on this key.
+        if (settingsValues.mSpacebarSwipeMode == Settings.SPACEBAR_MODE_LANGUAGE && mDownKey.getUseVerticalSwipe()) {
+            return false;
+        }
+        // The swipe-up test, mirrored: steep, at least half a key, downward.
+        if (!BackspaceSwipeUp.isTriggered(x - mStartX, mStartY - y, mDownKey.getHeight())) return false;
+        mSpaceSwipeDownFired = true;
+        sTimerProxy.cancelKeyTimersOf(this);
+        // The release checks mSpaceSwipeDownFired and types no space. Not mCursorMoved: its release
+        // path restarts suggestions on the word at the cursor, which would reopen the last word.
+        org.futo.inputmethod.latin.tapswipe.TapSwipePeckRequest.toggle();
+        return true;
     }
 
     /**

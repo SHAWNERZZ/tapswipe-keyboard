@@ -305,7 +305,9 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
         else -> LocalKeyboardScheme.current.onSurfaceVariant
     }
 
+    val isPeck = wordInfo?.mTapSwipePeck == true
     val iconToUse = when {
+        isPeck -> null
         wordInfo?.mOriginatesFromTransformerLM == true -> painterResource(id = R.drawable.transformer_suggestion)
         wordInfo?.mOriginatesFromSwipeModel    == true -> painterResource(id = R.drawable.swipemodel_indicator)
         else -> null
@@ -319,7 +321,7 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
                     top = size.height - iconSize.height * (if(wordInfo?.mOriginatesFromSwipeModel == true) 1.3f else 2.0f)
                 ) {
                     draw(
-                        iconToUse.intrinsicSize,
+                        iconSize,
                         colorFilter = ColorFilter.tint(color = color)
                     )
                 }
@@ -361,7 +363,15 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
                     .align(Center)
                     .padding(2.dp)
                     .testTag("SuggestionItemText")
-                if(isVerbatim) {
+                if (isPeck) {
+                    // A Peck word: the tapped letters exactly. The Peck mode crosshair marks it.
+                    Row(modifier = Modifier.align(Center).padding(2.dp), verticalAlignment = CenterVertically) {
+                        Icon(painterResource(id = R.drawable.crosshair), contentDescription = "Peck",
+                            tint = LocalKeyboardScheme.current.primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(word, style = textStyle, maxLines = 1)
+                    }
+                } else if(isVerbatim) {
                     AutoFitText('"' + word + '"', style = textStyle.copy(fontStyle = FontStyle.Italic), modifier = modifier)
                 } else {
                     AutoFitText(word, style = textStyle, modifier = modifier)

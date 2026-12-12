@@ -268,6 +268,7 @@ public class SuggestedWords {
             );
             copy.mOriginatesFromTransformerLM = info.mOriginatesFromTransformerLM;
             copy.mOriginatesFromSwipeModel = info.mOriginatesFromSwipeModel;
+            copy.mTapSwipePeck = info.mTapSwipePeck;
             newList.add(copy);
         }
 
@@ -327,6 +328,8 @@ public class SuggestedWords {
 
         public boolean mOriginatesFromTransformerLM = false;
         public boolean mOriginatesFromSwipeModel = false;
+        /** Spaceless typing: the tapped letters exactly, as a Peck word. Marked with the crosshair. */
+        public boolean mTapSwipePeck = false;
 
         /**
          * Create a new suggested word info.

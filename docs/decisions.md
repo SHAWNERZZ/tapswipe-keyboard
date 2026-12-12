@@ -758,3 +758,23 @@ scorer uses moved to `TapSwipeShortWords`. Backup before the removal: branch and
   spaceless, and their hooks ran in the commit, backspace and touch paths of every word.
 - Kept as they were: Peck cadence, Legacy tap run, word trails.
 - Kept as history: `docs/history/AUTO_SPACING.md`, `docs/history/WORD_SPLIT.md`.
+
+## 2026-12-12. Peck without the Peck key: a strip choice and a space-bar flick
+
+The user had to press the Peck key to type single letters ("b", "d"). Cause: the search drops a
+lone tap it cannot fit as a stray, so the letter never reached the text.
+
+- Kept: the strip's left slot offers the taps at the end of the stretch, exactly as typed, with the
+  Peck crosshair beside them. It covers taps that end the last word and taps dropped as strays
+  after it. Picking it commits them as a word of their own (the strokes before are read again
+  without them) and force-learns it like a Peck word. Not offered when the reading already is
+  those letters. Checked on the emulator: swipe "plan", tap "b" showed "b", and the pick gave
+  "Plan b".
+- Kept: a flick down on the space bar toggles Peck for the next word. It fires while moving, like
+  the backspace swipe-up, because a flick past the bottom edge cancels the touch. It does nothing
+  under the vertical language swipe. It does not use mCursorMoved to skip the space, because that
+  path restarts suggestions on the word at the cursor.
+- Rejected: double-tap shift (that is caps lock); holding a letter (that types its digit or
+  accent).
+- Deferred: slow taps starting Peck automatically. To be measured on the recordings first
+  (TODO.md, Next).
