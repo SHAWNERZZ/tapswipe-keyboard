@@ -1620,14 +1620,14 @@ public final class InputLogic {
      * Spaceless typing shows choices for its last open word: the current reading first (the middle
      * slot), then the next best words for the same strokes.
      */
-    public void spacelessShowSuggestions(final java.util.List<String> words, final int peckIndex) {
+    public void spacelessShowSuggestions(final java.util.List<String> words, final int peckMask) {
         mSpacelessSuggestions = new java.util.ArrayList<>(words);
         final ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
         int score = words.size();
         for (int i = 0; i < words.size(); i++) {
             final SuggestedWordInfo info = new SuggestedWordInfo(words.get(i), "", 1000 + score--,
                     SuggestedWordInfo.KIND_CORRECTION, null, 0, 0, SuggestedWordInfo.NOT_AN_INDEX, null);
-            info.mTapSwipePeck = i == peckIndex;
+            info.mTapSwipePeck = (peckMask & (1 << i)) != 0;
             infos.add(info);
         }
         mIme.showSuggestionStrip(new SuggestedWords(infos, null, null, false, false, false,

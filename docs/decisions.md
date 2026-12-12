@@ -778,6 +778,13 @@ lone tap it cannot fit as a stray, so the letter never reached the text.
   stray just before the word it read as "or", and the choice only looked back to that word's
   start. Stray taps directly before the last word now count too. Emulator: "horl" alone, after a
   swiped "hello" and after a tapped "is" all offer "horl" ("is" stays its own word).
+- Changed the same day (user report: random letters "kubo" tapped slowly gave "I" then "bo"): two
+  Peck choices. Left, short: back to the first earlier tapped word that reads as exactly its
+  letters ("is" before "horl" stays a word). Right, long: every tap back to the last swipe.
+  Rejected: one choice by that rule alone. Random letters often read as typed ("Ku no" from
+  k-u-v-b-o, "Ux no" from k-u-x-b-o), so the rule stopped early; nothing in the letters tells
+  "is horl" from "ku vbo". Emulator: "kuvbo" shows "vbo | no | kuvbo"; the right pick gives
+  "Kuvbo", the left "Ku vbo"; "is horl" shows "horl | or | ishorl".
 - Rejected: double-tap shift (that is caps lock); holding a letter (that types its digit or
   accent).
 - Deferred: slow taps starting Peck automatically. To be measured on the recordings first
