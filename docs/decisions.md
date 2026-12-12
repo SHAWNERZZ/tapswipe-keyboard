@@ -774,6 +774,10 @@ lone tap it cannot fit as a stray, so the letter never reached the text.
   the backspace swipe-up, because a flick past the bottom edge cancels the touch. It does nothing
   under the vertical language swipe. It does not use mCursorMoved to skip the space, because that
   path restarts suggestions on the word at the cursor.
+- Fixed the same day (user report): tapped "horl" offered "orl". The search dropped the "h" as a
+  stray just before the word it read as "or", and the choice only looked back to that word's
+  start. Stray taps directly before the last word now count too. Emulator: "horl" alone, after a
+  swiped "hello" and after a tapped "is" all offer "horl" ("is" stays its own word).
 - Rejected: double-tap shift (that is caps lock); holding a letter (that types its digit or
   accent).
 - Deferred: slow taps starting Peck automatically. To be measured on the recordings first

@@ -553,11 +553,18 @@ object TapSwipeSpaceless {
                 // ("b", "hmm"). They may end the last word, or follow it as taps the search dropped
                 // as strays (a lone "b" after "plan"). Offered unless the reading already is exactly
                 // those letters.
+                // Stray taps just before the word count too: "horl" read as "or" dropped the "h".
+                var start = sp[0]
+                var j = li - 1
+                while (j >= 0 && words[j].isEmpty() &&
+                    (best.spans[j][0] until best.spans[j][1]).all { sc.isTapGroup(it) }) {
+                    start = best.spans[j][0]; j--
+                }
                 val end = sc.groupCount
                 var k = 0
-                while (k < end - sp[0] && sc.isTapGroup(end - 1 - k)) k++
+                while (k < end - start && sc.isTapGroup(end - 1 - k)) k++
                 val typed = (end - k until end).map { sc.tapLetter(it) }.joinToString("")
-                val whole = k == end - sp[0]
+                val whole = k == end - start
                 val offer = k > 0 && typed.all { it.isLetter() || it == '\'' } && typed.any { it.isLetter() } &&
                     !(whole && typed.equals(cur, ignoreCase = true))
                 peckWord = if (offer) typed else ""
@@ -596,7 +603,9 @@ object TapSwipeSpaceless {
             if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
             val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             val peckIndex = if (peckWord.isNotEmpty()) 1 else -1
-            if (BuildConfig_DEBUG) Log.d(TAG, "choices $shownChoices peck=$peckIndex")
+            if (BuildConfig_DEBUG) Log.d(TAG, "choices $shownChoices peck=$peckIndex spans " +
+                best.words.indices.joinToString { "'${best.words[it]}'${best.spans[it].toList()}" } +
+                " taps " + (0 until sc.groupCount).joinToString("") { if (sc.isTapGroup(it)) sc.tapLetter(it).toString() else "~" })
             main.post { applyReading(gen, text, shownChoices, peckIndex) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
