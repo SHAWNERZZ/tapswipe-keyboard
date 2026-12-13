@@ -101,6 +101,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-12. Join choice in the strip: when the last two words also
+  read as one word ("any more" / "anymore"), the strip offers it and a
+  pick replaces both. Pauses alone cannot tell these apart.
 - 2026-12-12. Quick continuations stay one word ("anymore"): the pause
   before a tap is measured from its touch-down (it included the tap's
   hold), the pause curve is refitted to the recordings, and a quick gap

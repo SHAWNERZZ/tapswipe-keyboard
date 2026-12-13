@@ -834,3 +834,21 @@ edge a median 268 ms (95% over 142 ms). Under 50 ms, 1 gap in 214 was an edge; f
   joins real pairs typed quickly ("watched a").
 - Left: splits where the decoder never offers the joined word ("splitting", "sitting",
   "apartment"); no pause setting changes those.
+
+## 2026-12-12. Join choice in the strip: the last two words as one ("anymore")
+
+User report: "any more" still split in a typing test, although typed quickly. Recording: four tries,
+each "a" tapped plus "ny" swiped, then "mo" and "re" swiped by two thumbs. The pause before "more"
+was 121, 142, 155 and 243 ms: the right thumb travels from y down to m.
+
+- Found: pauses cannot settle it. By thumb, on the correct sentences of the 8 recordings: when the
+  other thumb goes on, a pause of 125 to 175 ms is a word edge almost always (log ratio +2.4 to
+  +3.4); when the same thumb goes on, it is a coin flip (-0.3 to +0.5). Even with no pause bonus,
+  the split wins two of the tries: one word across the y-to-m jump fits the strokes worse (about 5
+  points), and with no context the language model likes "any" + "more" as much as "anymore".
+- Kept: a join choice. When the last two words read as one word scoring within 10 points of the
+  split (`JOIN_MARGIN`, pause bonus included), the strip offers it; a pick replaces both words.
+  All four tries offered "anymore"; a pick gave "Anymore", and "I don't want it anymore" in context.
+- Rejected as default, kept as a lab option: a pause curve per thumb (`GAP_CURVE` 2): 904 of 988,
+  same as curve 1, and it did not fix these tries.
+- Rejected: weighting pauses harder. Already tried today: more splits in words typed with a pause.

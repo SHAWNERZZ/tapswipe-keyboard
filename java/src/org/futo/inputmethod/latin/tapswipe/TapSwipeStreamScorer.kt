@@ -118,7 +118,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
      */
     override fun edgeBonus(i: Int): Float {
         if (GAP_WEIGHT <= 0f || i <= 0 || i >= groupCount) return 0f
-        val llr = gapLlr(gapBefore(i))
+        val llr = if (GAP_CURVE == 2) gapLlrThumb(gapBefore(i), sameThumbBefore(i)) else gapLlr(gapBefore(i))
         // A quick continuation argues against an edge more firmly than a long pause argues for one:
         // a pause inside a word happens ("simplest"), a word edge under 50 ms almost never does.
         return (if (llr < 0f && GAP_WEIGHT_JOIN > 0f) GAP_WEIGHT_JOIN else GAP_WEIGHT) * llr
@@ -129,6 +129,27 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
             if (MAX_INNER_GAP_MS > 0f && (from + 1 until to).any { gapBefore(it) > MAX_INNER_GAP_MS }) emptyList()
             else score(from, to, context)
         }
+
+    /**
+     * Whether group [i] starts on the same half of the keyboard where group [i] - 1 ended: the same
+     * thumb, which has to travel. A guess, as thumbs cross the middle.
+     */
+    private fun sameThumbBefore(i: Int): Boolean {
+        val prev = (bounds[i - 1] until bounds[i]).maxByOrNull { strokes[it].seg.t.last() } ?: return false
+        val next = (bounds[i] until bounds[i + 1]).minByOrNull { strokes[it].startT } ?: return false
+        val mid = midX()
+        return (strokes[prev].seg.x.last() < mid) == (strokes[next].seg.x.first() < mid)
+    }
+
+    private var midXCache = Float.NaN
+    private fun midX(): Float {
+        if (midXCache.isNaN()) {
+            val g = try { SwipeDecoderDictionary.normalizedKeyPosition('g'.code) } catch (_: Throwable) { null }
+            val h = try { SwipeDecoderDictionary.normalizedKeyPosition('h'.code) } catch (_: Throwable) { null }
+            midXCache = if (g != null && h != null) (g[0] + h[0]) / 2f else 0.5f
+        }
+        return midXCache
+    }
 
     /** The pause (ms) between group [i] - 1 lifting and group [i] touching down. */
     private fun gapBefore(i: Int): Float {
@@ -553,6 +574,30 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
         /** Measure the pause before a tap from its touch-down, not its lift. Off: the old way. */
         @JvmField var TAP_DOWN_GAPS = true
+
+        /**
+         * [gapLlr] with the thumb known ([GAP_CURVE] 2). Fitted 2026-12-12 on the correct sentences
+         * of the 8 recordings. When the other thumb goes on, a pause of 125 ms or more is a word
+         * edge almost always. When the same thumb goes on it must travel, and 125 to 175 ms is a coin
+         * flip: "any" then "more" swiped by the right thumb from y down to m.
+         */
+        @JvmStatic
+        fun gapLlrThumb(gapMs: Float, sameThumb: Boolean): Float {
+            val xs = if (sameThumb) floatArrayOf(0f, 100f, 125f, 140f, 165f, 190f, 225f)
+                else floatArrayOf(0f, 40f, 60f, 90f, 115f, 135f, 175f)
+            val ys = if (sameThumb) floatArrayOf(-4f, -3.5f, -2f, -0.3f, 0.5f, 1.7f, 3.0f)
+                else floatArrayOf(-5f, -4f, -2f, -0.8f, -0.2f, 2.5f, 3.0f)
+            return interp(xs, ys, gapMs)
+        }
+
+        private fun interp(xs: FloatArray, ys: FloatArray, v: Float): Float {
+            if (v <= xs[0]) return ys[0]
+            for (k in 1 until xs.size) if (v <= xs[k]) {
+                val f = (v - xs[k - 1]) / (xs[k] - xs[k - 1])
+                return ys[k - 1] + f * (ys[k] - ys[k - 1])
+            }
+            return ys.last()
+        }
 
         /** Log-likelihood ratio of a word edge against none, by the pause before it (ms). */
         @JvmStatic

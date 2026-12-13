@@ -44,6 +44,9 @@ import java.util.concurrent.TimeUnit
 object TapSwipeSpaceless {
     private const val TAG = "TapSwipeSpaceless"
 
+    /** How far below the split a joined word may score and still be offered as a choice. */
+    @JvmField var JOIN_MARGIN = 10f
+
     /** True while the setting is on and the field takes ordinary text. */
     @Volatile
     @JvmStatic
@@ -132,6 +135,12 @@ object TapSwipeSpaceless {
 
     /** The Peck choices of the last reading, short first. */
     private var pecks: List<Peck> = emptyList()
+
+    /**
+     * The join choice of the last reading: the last two words read as one ("any more" as
+     * "anymore"). A pick replaces both.
+     */
+    @Volatile private var joinChoice: String? = null
     /**
      * Frozen words formatted and waiting for the main thread to commit. A reading can be dropped as
      * stale, but its frozen words must still reach the screen, so they travel here, not in the
@@ -591,13 +600,14 @@ object TapSwipeSpaceless {
                 val short = peckFrom(tapStart(true))
                 val long = peckFrom(tapStart(false))?.takeIf { short == null || it.taps > short.taps }
                 pecks = listOfNotNull(short, long)
-                val others = cands.map { it.first }
+                joinChoice = joinedLast(sc, best, li, cands)
+                val others = (listOfNotNull(joinChoice) + cands.map { it.first })
                     .filter { o -> !o.equals(cur, ignoreCase = true) && pecks.none { o.equals(it.word, ignoreCase = true) } }
                     .distinctBy { it.lowercase() }
                 // Slot order: the middle shows the reading, the left the short Peck choice, the
                 // right the long one, else the next best word.
                 listOf(cur) + pecks.map { it.word } + others.take(2 - pecks.size)
-            } else { pecks = emptyList(); emptyList() }
+            } else { pecks = emptyList(); joinChoice = null; emptyList() }
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
@@ -633,6 +643,29 @@ object TapSwipeSpaceless {
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
+    }
+
+    /**
+     * The last two words of [best] read as one word, when that scores within [JOIN_MARGIN] of the
+     * split. Pauses alone cannot settle "any more" against "anymore": one thumb travelling from y
+     * down to m takes as long as a pause between words (125 to 175 ms in the user's typing).
+     */
+    private fun joinedLast(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, li: Int,
+                           lastCands: List<Pair<String, Float>>): String? {
+        val words = best.words
+        val pi = (li - 1 downTo 0).firstOrNull { words[it].isNotEmpty() } ?: return null
+        val from = best.spans[pi][0]; val mid = best.spans[li][0]; val to = best.spans[li][1]
+        // Only neighbours: a dropped stray tap between them is a stroke the join would not explain.
+        if (best.spans[pi][1] != mid || to - from > TapSwipeStreamSearch.MAX_UNITS) return null
+        val ctx = ((contextWords + frozen).takeLast(3) + words.take(pi).filter { it.isNotEmpty() })
+            .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+        val joined = sc.words(from, to, ctx).firstOrNull { (w, _) ->
+            !w.equals(words[pi], ignoreCase = true) && !w.equals(words[li], ignoreCase = true) } ?: return null
+        val a = sc.words(from, mid, ctx).firstOrNull { it.first == words[pi] }?.second ?: return null
+        val b = lastCands.firstOrNull { it.first == words[li] }?.second ?: return null
+        val split = a + b - TapSwipeStreamSearch.WORD_COST + sc.edgeBonus(mid)
+        if (BuildConfig_DEBUG) Log.d(TAG, "join ${words[pi]} ${words[li]} %.1f vs ${joined.first} %.1f".format(split, joined.second))
+        return joined.first.takeIf { joined.second >= split - JOIN_MARGIN }
     }
 
     /** [start]: these are the first words of the stretch, which get its prefix and capital. */
@@ -789,6 +822,11 @@ object TapSwipeSpaceless {
                 val sc = scorer
                 if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
                 var ws: List<String> = latestWords
+                // A join pick replaces the last two words: drop the first, the second is replaced below.
+                if (!peck && joinChoice != null && word.equals(joinChoice, ignoreCase = true)) {
+                    val real = ws.indices.filter { ws[it].isNotEmpty() }
+                    if (real.size >= 2) ws = ws.filterIndexed { i, _ -> i != real[real.size - 2] }
+                }
                 val pk = if (peck) pecks.firstOrNull { it.word.equals(word, ignoreCase = true) } else null
                 if (pk != null && sc != null && !pk.whole) {
                     val head = sc.groupCount - pk.taps
