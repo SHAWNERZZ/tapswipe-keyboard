@@ -101,6 +101,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-12. Closed compounds ("anything", "anymore", "into") score
+  higher when the strokes also read as their two halves; a two-tier list
+  in TapSwipeCompounds.kt. Benchmark 904 of 988.
 - 2026-12-12. Join choice in the strip: when the last two words also
   read as one word ("any more" / "anymore"), the strip offers it and a
   pick replaces both. Pauses alone cannot tell these apart.

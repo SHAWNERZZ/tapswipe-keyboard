@@ -73,6 +73,8 @@ object TapSwipeStreamLab {
                 if (intent.hasExtra("lmWeight")) TapSwipeStreamScorer.LM_WEIGHT = intent.getFloatExtra("lmWeight", 1.5f)
                 if (intent.hasExtra("gapWeight")) TapSwipeStreamScorer.GAP_WEIGHT = intent.getFloatExtra("gapWeight", 2f)
                 if (intent.hasExtra("gapCurve")) TapSwipeStreamScorer.GAP_CURVE = intent.getIntExtra("gapCurve", 0)
+                if (intent.hasExtra("compound")) TapSwipeStreamScorer.COMPOUND_BONUS = intent.getFloatExtra("compound", 0f)
+                if (intent.hasExtra("compoundUsually")) TapSwipeStreamScorer.COMPOUND_BONUS_USUALLY = intent.getFloatExtra("compoundUsually", 0f)
                 if (intent.hasExtra("gapWeightJoin")) TapSwipeStreamScorer.GAP_WEIGHT_JOIN = intent.getFloatExtra("gapWeightJoin", 0f)
                 Log.d(TAG, "scorer: edge ${TapSwipeStreamScorer.EDGE_COST} apartMax ${TapSwipeStreamScorer.APART_MAX_STROKES} " +
                     "double ${TapSwipeStreamScorer.DOUBLE_BONUS} wordCost ${TapSwipeStreamSearch.WORD_COST}")
@@ -176,6 +178,8 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.GAP_WEIGHT = tune.optDouble("gapWeight", 2.0).toFloat()
             TapSwipeStreamScorer.GAP_CURVE = tune.optInt("gapCurve", 1)
             TapSwipeStreamScorer.GAP_WEIGHT_JOIN = tune.optDouble("gapWeightJoin", 3.0).toFloat()
+            TapSwipeStreamScorer.COMPOUND_BONUS = tune.optDouble("compoundBonus", 16.0).toFloat()
+            TapSwipeStreamScorer.COMPOUND_BONUS_USUALLY = tune.optDouble("compoundBonusUsually", 8.0).toFloat()
             TapSwipeStreamScorer.TAP_DOWN_GAPS = tune.optBoolean("tapDownGaps", true)
             TapSwipeStreamScorer.OOV_LM_FLOOR = tune.optDouble("oovLmFloor", -100.0).toFloat()
             TapSwipeStreamScorer.DOUBLE_APART = tune.optBoolean("doubleApart", false)
@@ -473,8 +477,8 @@ object TapSwipeStreamLab {
             .put("dedupeTaps", dedupeTaps).put("unexpectedCost", unexpectedCost.toDouble())
             .put("bothWays", bothWays).put("oovCost", oovCost.toDouble()).put("compounds", compounds).put("carryContext", carryContext)
             .put("useScorer", useScorer).put("properCost", properCost.toDouble()).put("tapLm", tapLm.toDouble()).put("tapLen", tapLen.toDouble())
-            .put("fitLm", (fit[3] * fit[2] - fit[4] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
-            .put("fitLen", (fit[4] * fit[0] - fit[3] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1]))
+            .put("fitLm", ((fit[3] * fit[2] - fit[4] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1])).takeIf { it.isFinite() } ?: 0.0)
+            .put("fitLen", ((fit[4] * fit[0] - fit[3] * fit[1]) / (fit[0] * fit[2] - fit[1] * fit[1])).takeIf { it.isFinite() } ?: 0.0)
             .put("scoring", "a=${scoring.alpha} b=${scoring.beta} g=${scoring.gamma} l=${scoring.lambda}"))
     }
 

@@ -852,3 +852,24 @@ was 121, 142, 155 and 243 ms: the right thumb travels from y down to m.
 - Rejected as default, kept as a lab option: a pause curve per thumb (`GAP_CURVE` 2): 904 of 988,
   same as curve 1, and it did not fix these tries.
 - Rejected: weighting pauses harder. Already tried today: more splits in words typed with a pause.
+
+## 2026-12-12. Closed compounds win over their split ("anymore", "anything")
+
+User request: score two words much higher when together they make a common word.
+
+- Rejected: any pair that joins into a known word. In the 8 recordings, 9 of 880 correct word
+  pairs join into one ("me at" / "meat" 4 times, "pick up", "there by", "a new"), and in everyday
+  text "may be", "a way", "be long", "hold on to" and "some time" would break.
+- Kept: a list in two tiers (`TapSwipeCompounds`). ALWAYS (the split is near-never right:
+  "anything", "because", "today", "bootleg") gets +16; USUALLY (the split is real English too:
+  "anymore", "into", "onto", "everyone", "already") gets +8, so the next word can still split them.
+  Common both ways stays off the list ("maybe", "everyday", "sometime", "away"): the strip's join
+  choice covers those.
+- Kept: the bonus applies only when the strokes also read as the two halves, each in the top 5 of
+  its own groups. Without that check: 897 to 903 of 988, from compounds read on strokes that do
+  not spell them ("itself" for "is the", "therefore" for "the", "grandson" for "grab some"). With
+  it: 905 at 8/8, 12/8 and 16/12; 904 at the defaults 16/8 (fixes "something").
+- Emulator, words swiped 250 ms apart: "any more questions", "every one of them", "hold on to it"
+  and "it may be late" stay split; "is there anything else" and "i don't want it anymore" join.
+  At 120 ms apart "any more questions" joins.
+- Rejected: USUALLY at 12: "anymore questions", "everyone of them" even at 250 ms.

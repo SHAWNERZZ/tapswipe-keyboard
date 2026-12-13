@@ -125,10 +125,53 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     }
 
     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
+        withCompounds(from, to, context, raw(from, to, context))
+
+    /** The decoder's words for the groups, without the compound bonus. Cached. */
+    private fun raw(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
         cache.getOrPut("$from:$to:${context.joinToString(" ")}") {
             if (MAX_INNER_GAP_MS > 0f && (from + 1 until to).any { gapBefore(it) > MAX_INNER_GAP_MS }) emptyList()
             else score(from, to, context)
         }
+
+    /**
+     * Raises a closed compound ("anything", "anymore") read across two groups or more, where it
+     * competes with its own split ("any thing"). One group needs no help: a split needs two.
+     */
+    private fun withCompounds(from: Int, to: Int, context: List<String>,
+                              ws: List<Pair<String, Float>>): List<Pair<String, Float>> {
+        if (to - from < 2 || (COMPOUND_BONUS <= 0f && COMPOUND_BONUS_USUALLY <= 0f)) return ws
+        var changed = false
+        val out = ws.map { (w, s) ->
+            val k = w.lowercase()
+            val b = when (k) {
+                in TapSwipeCompounds.ALWAYS -> COMPOUND_BONUS
+                in TapSwipeCompounds.USUALLY -> COMPOUND_BONUS_USUALLY
+                else -> 0f
+            }
+            if (b != 0f && readsAsHalves(k, from, to, context)) { changed = true; w to s + b } else w to s
+        }
+        return if (changed) out.sortedByDescending { it.second } else ws
+    }
+
+    /**
+     * Whether the strokes also read as [word] cut in two ("any" then "more"), each half among the
+     * top candidates of its own groups. Without this the bonus lifts a compound on strokes that
+     * do not spell it ("itself" for "is the").
+     */
+    private fun readsAsHalves(word: String, from: Int, to: Int, context: List<String>): Boolean {
+        for (c in from + 1 until to) {
+            val left = raw(from, c, context).take(COMPOUND_TOP)
+            for ((w1, _) in left) {
+                val a = w1.lowercase()
+                if (a.length >= word.length || !word.startsWith(a)) continue
+                val rest = word.substring(a.length)
+                val ctx2 = (context + a).takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+                if (raw(c, to, ctx2).take(COMPOUND_TOP).any { it.first.equals(rest, ignoreCase = true) }) return true
+            }
+        }
+        return false
+    }
 
     /**
      * Whether group [i] starts on the same half of the keyboard where group [i] - 1 ended: the same
@@ -558,6 +601,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
         /** Lowest language score for a dictionary word outside the model's list. Very low: off. */
         @JvmField var OOV_LM_FLOOR = -100f
+
+        /** Bonus for a word of [TapSwipeCompounds.ALWAYS] read across two groups or more. */
+        @JvmField var COMPOUND_BONUS = 16f
+
+        /** How deep in each half's candidates [readsAsHalves] looks. */
+        @JvmField var COMPOUND_TOP = 5
+
+        /** Bonus for a word of [TapSwipeCompounds.USUALLY] read across two groups or more. */
+        @JvmField var COMPOUND_BONUS_USUALLY = 8f
 
         /** Weight on the pause before a word edge. 0 turns it off. */
         @JvmField var GAP_WEIGHT = 2f
