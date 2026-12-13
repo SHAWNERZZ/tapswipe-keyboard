@@ -451,7 +451,7 @@ object TapSwipeSpaceless {
                     ?: SwipeDecoderDictionary.normalizedKeyPosition(code) ?: continue
                 strokes.add(TapSwipeStreamScorer.Stroke(false, Character.toLowerCase(code), right, group,
                     SwipeDecoder.SwipeSeg(floatArrayOf(pos[0]), floatArrayOf(pos[1]),
-                        floatArrayOf((p.ts.last() - stretchT0).toFloat()))))
+                        floatArrayOf((p.ts.last() - stretchT0).toFloat())), (p.ts.first() - stretchT0).toFloat()))
             } else {
                 strokes.add(TapSwipeStreamScorer.Stroke(true, 0, right, group, SwipeDecoder.SwipeSeg(
                     FloatArray(p.xs.size) { norm.x(p.xs[it]) },

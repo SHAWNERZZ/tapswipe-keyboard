@@ -810,3 +810,27 @@ is a group, so a word tapped letter by letter cannot be longer than 6 letters ("
 thing", "a not her"). Word cost does not help. Not decided yet: raise the cap for runs that are
 only taps, which keeps swipe runs at 6 and their speed. Caveat: the taps are simulated, cleaner in
 rhythm than real tapping.
+
+## 2026-12-12. Pauses between words: tap touch-down, refitted curve, a firmer quick-gap weight
+
+User report: "any more" split although "anymore" was typed in one quick motion.
+
+Measured on the correct sentences of the 8 recordings (835 gaps between stroke groups,
+`tools/typing-sim/runs/gap_analysis.py`): inside a word a median 42 ms (95% under 158 ms); at a word
+edge a median 268 ms (95% over 142 ms). Under 50 ms, 1 gap in 214 was an edge; from 125 ms on, 81 to
+98% were.
+
+- Fixed (bug): a tap's stroke holds only its lift time, so the pause before a tap was measured to
+  its lift and included its own hold (55 to 130 ms). A quick tap looked like a new word. Pauses now
+  run to the touch-down (`Stroke.downT`, `TAP_DOWN_GAPS`). Alone: 904 of 988 (905 before).
+- Kept: the pause curve refitted to those numbers (`GAP_CURVE` 1). The old curve still called 150 ms
+  "not an edge", where 89% were.
+- Kept: weight 3 when the pause argues against an edge (`GAP_WEIGHT_JOIN`), 2 when it argues for one.
+  904 of 988. Emulator: taps a-n-y then a swipe of "more" 50 ms later read "Any more" at weight 2,
+  "Anymore" at 3; swipe "any" then quick taps of "more" read "Anymore"; two swipes at 250 ms read
+  "Any more".
+- Rejected: weight 3 both ways (903) and 4 both ways (892, 897 with the fix): a large bonus at long
+  pauses splits words typed with a pause inside ("simplest" read "sun ole sat"). Join weight 4 (900):
+  joins real pairs typed quickly ("watched a").
+- Left: splits where the decoder never offers the joined word ("splitting", "sitting",
+  "apartment"); no pause setting changes those.

@@ -27,8 +27,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         /** Overlap group: strokes made with fingers down at the same time share it. */
         @JvmField val group: Int,
         @JvmField val seg: SwipeDecoder.SwipeSeg,
+        /**
+         * A tap's touch-down time. Its [seg] holds only the lift, so a pause measured to the lift
+         * would include the tap's own hold (55 to 130 ms) and make a quick tap look like a new word.
+         */
+        @JvmField val downT: Float = Float.NaN,
     ) {
         val letter: Char get() = if (code > 0) Character.toLowerCase(code.toChar()) else '?'
+        /** When the finger touched down: for a pause before this stroke. */
+        val startT: Float get() = if (!swipe && !downT.isNaN()) downT else seg.t.first()
     }
 
     private val strokes = ArrayList<Stroke>()
@@ -111,9 +118,10 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
      */
     override fun edgeBonus(i: Int): Float {
         if (GAP_WEIGHT <= 0f || i <= 0 || i >= groupCount) return 0f
-        val prevEnd = (bounds[i - 1] until bounds[i]).maxOf { strokes[it].seg.t.last() }
-        val start = (bounds[i] until bounds[i + 1]).minOf { strokes[it].seg.t.first() }
-        return GAP_WEIGHT * gapLlr(start - prevEnd)
+        val llr = gapLlr(gapBefore(i))
+        // A quick continuation argues against an edge more firmly than a long pause argues for one:
+        // a pause inside a word happens ("simplest"), a word edge under 50 ms almost never does.
+        return (if (llr < 0f && GAP_WEIGHT_JOIN > 0f) GAP_WEIGHT_JOIN else GAP_WEIGHT) * llr
     }
 
     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
@@ -125,7 +133,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     /** The pause (ms) between group [i] - 1 lifting and group [i] touching down. */
     private fun gapBefore(i: Int): Float {
         val prevEnd = (bounds[i - 1] until bounds[i]).maxOf { strokes[it].seg.t.last() }
-        val start = (bounds[i] until bounds[i + 1]).minOf { strokes[it].seg.t.first() }
+        val start = (bounds[i] until bounds[i + 1]).minOf { if (TAP_DOWN_GAPS) strokes[it].startT else strokes[it].seg.t.first() }
         return start - prevEnd
     }
 
@@ -533,11 +541,26 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         /** Weight on the pause before a word edge. 0 turns it off. */
         @JvmField var GAP_WEIGHT = 2f
 
+        /** Weight when the pause argues against an edge (a quick continuation). 0: same as [GAP_WEIGHT]. */
+        @JvmField var GAP_WEIGHT_JOIN = 3f
+
+        /**
+         * Which pause curve [gapLlr] uses. 0: the 2026-12-07 curve. 1: refitted 2026-12-12 on the
+         * correct sentences of the 8 recordings (835 gaps): an edge is rare under 125 ms (1 of 114
+         * under 50 ms) and 81 to 98% likely over it.
+         */
+        @JvmField var GAP_CURVE = 1
+
+        /** Measure the pause before a tap from its touch-down, not its lift. Off: the old way. */
+        @JvmField var TAP_DOWN_GAPS = true
+
         /** Log-likelihood ratio of a word edge against none, by the pause before it (ms). */
         @JvmStatic
         fun gapLlr(gapMs: Float): Float {
-            val xs = floatArrayOf(0f, 50f, 100f, 150f, 175f, 225f, 300f)
-            val ys = floatArrayOf(-4f, -3f, -2f, -1.8f, -0.6f, 1.0f, 2.6f)
+            val xs = if (GAP_CURVE == 1) floatArrayOf(0f, 40f, 60f, 100f, 125f, 140f, 175f, 200f)
+                else floatArrayOf(0f, 50f, 100f, 150f, 175f, 225f, 300f)
+            val ys = if (GAP_CURVE == 1) floatArrayOf(-5.5f, -4.5f, -2.4f, -2.0f, -1.0f, 1.0f, 2.5f, 3.0f)
+                else floatArrayOf(-4f, -3f, -2f, -1.8f, -0.6f, 1.0f, 2.6f)
             if (gapMs <= xs[0]) return ys[0]
             for (k in 1 until xs.size) if (gapMs <= xs[k]) {
                 val f = (gapMs - xs[k - 1]) / (xs[k] - xs[k - 1])

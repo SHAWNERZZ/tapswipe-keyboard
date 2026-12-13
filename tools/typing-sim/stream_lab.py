@@ -116,6 +116,10 @@ def main() -> None:
     ap.add_argument("--double-apart", action="store_true", help="apart decode for 4-5 stroke runs with a double letter")
     ap.add_argument("--oov-lm-floor", type=float, help="lowest LM score for dictionary words the LM lacks")
     ap.add_argument("--gap-weight", type=float, help="weight on the pause before a word edge")
+    ap.add_argument("--gap-weight-join", type=float, help="weight when the pause argues against an edge")
+    ap.add_argument("--gap-curve", type=int, help="0: 2026-12-07 pause curve, 1: refitted 2026-12-12")
+    ap.add_argument("--tap-down-gaps", type=lambda v: v.lower() in ("1", "true", "yes"),
+                    help="pause before a tap from its touch-down (true, default) or its lift (false)")
     ap.add_argument("--timing-cap", type=float)
     ap.add_argument("--timing-weight", type=float, help="weight on the two-thumb timing penalty")
     ap.add_argument("--apostrophe-cost", type=float)
@@ -170,7 +174,7 @@ def main() -> None:
                               ("unexpectedCost", args.unexpected_cost),
                               ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
                               ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max), ("edgeCost", args.edge_cost),
-                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
+                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("gapCurve", args.gap_curve), ("gapWeightJoin", args.gap_weight_join), ("tapDownGaps", args.tap_down_gaps), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
     if args.double_apart:
         tune["doubleApart"] = True

@@ -101,6 +101,10 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-12. Quick continuations stay one word ("anymore"): the pause
+  before a tap is measured from its touch-down (it included the tap's
+  hold), the pause curve is refitted to the recordings, and a quick gap
+  weighs 3 against an edge. Benchmark 904 of 988 (905 before).
 - 2026-12-12. Peck without the Peck key: the strip's left slot offers
   the taps at the end of the stretch, exactly as typed, marked with the
   crosshair (a lone "b" the search dropped as a stray now shows there).

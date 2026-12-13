@@ -33,7 +33,7 @@ object TapSwipeStreamLab {
     const val ACTION = "org.futo.inputmethod.latin.tapswipe.STREAM_LAB"
 
     private class Stroke(val swipe: Boolean, val code: Int, val right: Boolean, val group: Int,
-                         val seg: SwipeDecoder.SwipeSeg, val letter: Char)
+                         val seg: SwipeDecoder.SwipeSeg, val letter: Char, val downT: Float = Float.NaN)
 
     @JvmStatic
     fun register(context: Context) {
@@ -71,6 +71,9 @@ object TapSwipeStreamLab {
                 if (intent.hasExtra("proper")) TapSwipeStreamScorer.PROPER_COST = intent.getFloatExtra("proper", 3f)
                 if (intent.hasExtra("swipeEnd")) TapSwipeStreamScorer.SWIPE_END_COST = intent.getFloatExtra("swipeEnd", 0f)
                 if (intent.hasExtra("lmWeight")) TapSwipeStreamScorer.LM_WEIGHT = intent.getFloatExtra("lmWeight", 1.5f)
+                if (intent.hasExtra("gapWeight")) TapSwipeStreamScorer.GAP_WEIGHT = intent.getFloatExtra("gapWeight", 2f)
+                if (intent.hasExtra("gapCurve")) TapSwipeStreamScorer.GAP_CURVE = intent.getIntExtra("gapCurve", 0)
+                if (intent.hasExtra("gapWeightJoin")) TapSwipeStreamScorer.GAP_WEIGHT_JOIN = intent.getFloatExtra("gapWeightJoin", 0f)
                 Log.d(TAG, "scorer: edge ${TapSwipeStreamScorer.EDGE_COST} apartMax ${TapSwipeStreamScorer.APART_MAX_STROKES} " +
                     "double ${TapSwipeStreamScorer.DOUBLE_BONUS} wordCost ${TapSwipeStreamSearch.WORD_COST}")
             }
@@ -171,6 +174,9 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.TIMING_WEIGHT = tune.optDouble("timingWeight", 0.0).toFloat()
             TapSwipeStreamScorer.TIMING_CAP = tune.optDouble("timingCap", 1000.0).toFloat()
             TapSwipeStreamScorer.GAP_WEIGHT = tune.optDouble("gapWeight", 2.0).toFloat()
+            TapSwipeStreamScorer.GAP_CURVE = tune.optInt("gapCurve", 1)
+            TapSwipeStreamScorer.GAP_WEIGHT_JOIN = tune.optDouble("gapWeightJoin", 3.0).toFloat()
+            TapSwipeStreamScorer.TAP_DOWN_GAPS = tune.optBoolean("tapDownGaps", true)
             TapSwipeStreamScorer.OOV_LM_FLOOR = tune.optDouble("oovLmFloor", -100.0).toFloat()
             TapSwipeStreamScorer.DOUBLE_APART = tune.optBoolean("doubleApart", false)
             TapSwipeStreamScorer.APOSTROPHE_COST = tune.optDouble("apostropheCost", 14.0).toFloat()
@@ -374,7 +380,7 @@ object TapSwipeStreamLab {
                 }
                 val prod = if (useScorer) TapSwipeStreamScorer(dict).also { sc ->
                     for (g in 0 until bounds.size - 1) sc.addGroup(strokes.subList(bounds[g], bounds[g + 1])
-                        .map { TapSwipeStreamScorer.Stroke(it.swipe, it.code, it.right, it.group, it.seg) })
+                        .map { TapSwipeStreamScorer.Stroke(it.swipe, it.code, it.right, it.group, it.seg, it.downT) })
                 } else null
                 val perUnit = JSONArray()
                 var lastMark = System.nanoTime()
@@ -502,8 +508,9 @@ object TapSwipeStreamLab {
                     ?: SwipeDecoderDictionary.normalizedKeyPosition(code) ?: continue
                 SwipeDecoder.SwipeSeg(floatArrayOf(pos[0]), floatArrayOf(pos[1]), floatArrayOf(last.getDouble(2).toFloat()))
             }
+            val downT = if (swipe) Float.NaN else p.getJSONArray(0).getDouble(2).toFloat()
             out.add(Stroke(swipe, code, o.optBoolean("right"), o.getInt("group"), seg,
-                if (code > 0) Character.toLowerCase(code.toChar()) else '?'))
+                if (code > 0) Character.toLowerCase(code.toChar()) else '?', downT))
         }
         return out
     }
