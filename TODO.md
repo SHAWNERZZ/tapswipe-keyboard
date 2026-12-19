@@ -105,6 +105,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Spaceless: a tapped s or ' s after a word ends that word
+  ("cats", "John's"); backspace on a swiped word ending in s first takes
+  off just the s. Benchmark unchanged (959 of 1045).
 - 2026-12-19. Text-chat typing test added to `lab_all.sh` (9 recordings,
   baseline 959 of 1045); lab warm-up run against a cold decoder.
 - 2026-12-19. Speed: one context per run, two for one-group runs. Decoder

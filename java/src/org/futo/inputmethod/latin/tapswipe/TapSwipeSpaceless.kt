@@ -133,6 +133,15 @@ object TapSwipeSpaceless {
      */
     private class Peck(val word: String, val taps: Int, val whole: Boolean)
 
+    /**
+     * The last reading ends in a word with a final s (or 's) that came from a swipe, not a tapped
+     * s, and backspace may take off just the s. A tapped s is its own group: backspace removes it.
+     */
+    @Volatile private var stripReady = false
+
+    /** Worker thread: the last reading, in the scorer's group numbers. */
+    private var lastRead: TapSwipeStreamSearch.Reading? = null
+
     /** Worker thread: the passed words of the last reading, for [TapSwipeStreamSearch.STICK]. */
     private var shownKeys: Set<String> = emptySet()
 
@@ -489,6 +498,7 @@ object TapSwipeSpaceless {
                 .requestUpdatingShiftState(Constants.TextUtils.CAP_MODE_OFF)
         }
         groupCount++
+        stripReady = false
         val gen = ++generation
         val keyboard = kb
         worker.execute {
@@ -539,6 +549,23 @@ object TapSwipeSpaceless {
         if (!stretchOpen) return
         // The typing test counts backspace presses; this one never reaches the keyboard.
         TypingTestEvents.backspaces.incrementAndGet()
+        // The last word ends in an s its strokes read: this backspace takes off just the s.
+        if (stripReady) {
+            stripReady = false
+            val gen = ++generation
+            val kb = imeKeyboard()
+            worker.execute {
+                val sc = scorer ?: return@execute
+                val li = lastRead?.words?.indexOfLast { it.isNotEmpty() } ?: -1
+                if (li < 0) return@execute
+                val r = lastRead!!
+                sc.stripEnd = sc.groupCount
+                sc.stripFrom = r.spans[li][0]
+                sc.stripWord = sc.stem(r.words[li])
+                if (gen == generation) decode(gen, kb)
+            }
+            return
+        }
         groupCount--
         val gen = ++generation
         if (groupCount <= 0) {
@@ -573,6 +600,10 @@ object TapSwipeSpaceless {
                 .firstOrNull() ?: return
             // Words the user has now typed past: they keep a bonus for staying as they are.
             shownKeys = TapSwipeStreamSearch.passedKeys(best)
+            val lastI = best.words.indexOfLast { it.isNotEmpty() }
+            lastRead = best
+            stripReady = lastI >= 0 && best.spans[lastI][1] == sc.groupCount && sc.stripEnd != sc.groupCount &&
+                !sc.isTapGroup(sc.groupCount - 1) && sc.stem(best.words[lastI]) != null
             // Shift: a word whose first group was typed after Shift gets a capital (caps lock: all).
             var words = best.words.mapIndexed { k, w -> withCaps(w, sc.groupCaps(best.spans[k][0])) }
             // Choices for the last word: the next best words for its strokes, already scored.
@@ -888,6 +919,7 @@ object TapSwipeSpaceless {
     }
 
     private fun resetStretch() {
+        stripReady = false
         org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessClearSuggestions()
         stretchOpen = false
         wpmCounted = 0

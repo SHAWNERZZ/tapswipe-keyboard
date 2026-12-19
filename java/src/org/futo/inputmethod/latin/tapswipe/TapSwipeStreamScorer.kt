@@ -105,6 +105,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         }
         cache.clear()
         cache.putAll(kept)
+        stripEnd = if (stripEnd > k) stripEnd - k else -1
+        stripFrom -= k
+        if (stripEnd < 0 || stripFrom < 0) { stripEnd = -1; stripWord = null }
     }
 
     /** Removes the last group, and the decodes that used it. */
@@ -114,6 +117,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         while (strokes.size > bounds.last()) strokes.removeAt(strokes.size - 1)
         val n = groupCount
         cache.keys.removeAll { it.substringAfter(':').substringBefore(':').toInt() > n }
+        if (stripEnd > n) { stripEnd = -1; stripWord = null }
         return true
     }
 
@@ -138,8 +142,67 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         return (if (llr < 0f && GAP_WEIGHT_JOIN > 0f) GAP_WEIGHT_JOIN else GAP_WEIGHT) * llr
     }
 
-    override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
-        withCompounds(from, to, context, raw(from, to, context))
+    override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
+        val ws = withSuffix(from, to, context, withCompounds(from, to, context, raw(from, to, context)))
+        return if (to == stripEnd) stripped(from, ws) else ws
+    }
+
+    /**
+     * An s tapped after a word ends it: "cat" then a tap on s reads "cats", "John" then taps on '
+     * and s reads "John's". The decoder often cannot see a lone tap after a swipe as part of the
+     * word, and the search dropped it as a stray or read it as another word. A plain s needs the
+     * plural in the language model's list and a word of 3 letters or more; 's is always allowed. A pause before the s does not matter: the
+     * user may add it late.
+     */
+    private fun withSuffix(from: Int, to: Int, context: List<String>,
+                           ws: List<Pair<String, Float>>): List<Pair<String, Float>> {
+        if (!SUFFIX_S || to - from < 2 || !isTapGroup(to - 1) || tapLetter(to - 1) != 's') return ws
+        val possessive = to - from >= 3 && isTapGroup(to - 2) && tapLetter(to - 2) == '\''
+        val stemTo = if (possessive) to - 2 else to - 1
+        // The s ends the word: a pause before it must not count as a word edge against it.
+        val pause = maxOf(0f, edgeBonus(stemTo))
+        val add = ArrayList<Pair<String, Float>>()
+        for ((w, sc0) in words(from, stemTo, context).take(SUFFIX_STEMS)) {
+            val sc = sc0 + pause + SUFFIX_BONUS
+            if (w.isEmpty() || w.endsWith("'") || w.endsWith("'s")) continue
+            val form = if (possessive) "$w's" else "${w}s"
+            // A plain s needs a plural the language model knows, of a word of 3 letters or more:
+            // the next word often starts with a tapped s ("we" then "should" is not "wes").
+            if (!possessive && (w.length < 3 || form.lowercase() !in known)) continue
+            add.add(form to sc)
+        }
+        if (add.isEmpty()) return ws
+        return (ws + add).sortedByDescending { it.second }.distinctBy { it.first.lowercase() }
+    }
+
+    /**
+     * Backspace took the s off the word ending at group [stripEnd]: its readings lose a final s
+     * or 's when what is left is a word.
+     */
+    @JvmField var stripEnd = -1
+    /** The word shown before the s came off, without it, and where it started: it keeps first place. */
+    @JvmField var stripWord: String? = null
+    @JvmField var stripFrom = -1
+
+    /** The word without its final s or 's, if that leaves a word; else null. See [stripEnd]. */
+    fun stem(word: String): String? {
+        val w = word
+        return when {
+            w.endsWith("'s", ignoreCase = true) && w.length > 2 -> w.dropLast(2)
+            w.length >= 4 && w.endsWith("s", ignoreCase = true) && !w.endsWith("ss", ignoreCase = true) &&
+                isKnown(w.dropLast(1)) -> w.dropLast(1)
+            else -> null
+        }
+    }
+
+    private fun stripped(from: Int, ws: List<Pair<String, Float>>): List<Pair<String, Float>> {
+        val out = ws.map { (w, sc) -> (stem(w) ?: w) to sc }.distinctBy { it.first.lowercase() }
+        val keep = stripWord ?: return out
+        if (from != stripFrom || out.isEmpty()) return out
+        // Without its s the shown word lost its stickiness; a near tie ("car" for "cat") must not win.
+        val top = out.maxOf { it.second } + 1f
+        return (listOf(keep to top) + out.filter { !it.first.equals(keep, ignoreCase = true) })
+    }
 
     /** The decoder's words for the groups, without the compound bonus. Cached. */
     private fun raw(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
@@ -620,6 +683,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
         const val CAPS_FIRST = 1
         const val CAPS_ALL = 2
+
+        /** A tapped s (or ' then s) after a word ends that word. See withSuffix. */
+        @JvmField var SUFFIX_S = true
+        /** How many readings of the word before the s get the s. */
+        @JvmField var SUFFIX_STEMS = 3
+        /** Bonus for the word with the tapped s, over the word and a dropped tap. */
+        @JvmField var SUFFIX_BONUS = 2f
 
         /** Bonus for a capitalized dictionary word (a name) typed after Shift. */
         @JvmField var SHIFT_NAME_BONUS = 3f

@@ -939,3 +939,22 @@ Found: the first lab run after the emulator starts reads some words differently 
 "could", "Kaine" for "alone"; 47 of 57 against 50 warm). The lab skips the keyboard's decoder
 preparation. `lab_all.sh` now runs one sentence first. The phone keeps its decoder loaded, so this
 should be lab-only.
+
+## 2026-12-19. A tapped s or 's ends the word; backspace takes off just the s
+
+User request: tap s or 's after a word without Peck mode; the taps were dropped as strays or read
+as words of their own. And a backspace that removes only an unwanted s.
+
+- Kept: a lone tap on s after a word offers the word + s (`withSuffix`); taps on ' then s offer
+  the word + 's. A pause before the s does not count against it (the user may add it late). A plain
+  s needs the plural in the language model's list and a word of 3 letters or more; 's is allowed
+  after any word. Emulator: "My cats", "I saw John's car", "The dogs ran home", and "The dogs ran"
+  with 600 ms before the s (before the pause rule: "The dog a ran").
+- Rejected: any plural the dictionaries know. The next word often starts with a tapped s, and the
+  last word flickered: "we" to "wes", "little" to "littles", "coffee" to "coffees" (visible late
+  changes 36 to 42). With the rule: 37.
+- Kept: backspace on a last word whose s came from a swipe (not a tapped s, which is its own group
+  and goes with one backspace) first takes off the s or 's, if a word is left ("yours" to "your");
+  the next backspace removes the word. The shown word minus its s keeps first place: without that,
+  a near tie won ("car" for "cat").
+- Benchmark: 959 of 1045, the same errors as before.
