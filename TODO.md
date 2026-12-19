@@ -50,6 +50,10 @@ drop a task. Date each Done entry.
 
 ## Next
 
+- Spaceless: a swipe that starts squarely on a key could count for more
+  than one starting on a neighbour ("six of you" for "six if you",
+  2026-12-19 text-chat test). Try a graded start check in the lab.
+
 - **Test: slow taps start Peck automatically** (asked 2026-12-12). Measure
   on the 8 recordings whether the gaps between taps inside a spelled-out
   word separate from those inside normally typed words. Earlier pause
@@ -101,6 +105,8 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Text-chat typing test added to `lab_all.sh` (9 recordings,
+  baseline 959 of 1045); lab warm-up run against a cold decoder.
 - 2026-12-19. Speed: one context per run, two for one-group runs. Decoder
   calls per stroke group 9.0 -> 6.5 at the same accuracy (908-909 of
   988). Lab settings no longer leak from one run into the next.

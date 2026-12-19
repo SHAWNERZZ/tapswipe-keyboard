@@ -6,8 +6,12 @@
 cd /Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim
 n=$1; shift
 D="/Documents/Notes/Typing Test"
+# Warm-up: the first lab run after the emulator starts reads some words differently (a cold
+# decoder: "picked" for "could" on 2026-12-19). One sentence is enough.
+first=$(ls "$D"/streamtest-*.jsonl | head -1)
+pipenv run python stream_lab.py "$first" --use-scorer --limit 1 --out runs/la-$n-warm > /dev/null 2>&1
 i=0
-for R in "$D"/streamtest-*.jsonl "$D"/typingtest-20261207-19*.jsonl "$D"/typingtest-20261207-20*.jsonl "$D"/typingtest-20261208-*.jsonl; do
+for R in "$D"/streamtest-*.jsonl "$D"/typingtest-20261207-19*.jsonl "$D"/typingtest-20261207-20*.jsonl "$D"/typingtest-20261208-*.jsonl "$D"/typingtest-20261219-*.jsonl; do
   i=$((i+1))
   fix=""; [[ "$R" == *20261129-210135* ]] && fix="--fix 7.1:send=tell"
   pipenv run python stream_lab.py "$R" $fix --use-scorer --word-cost 12 --swipe-end-cost 0 --live 2 "$@" --out runs/la-$n-$i > runs/la-$n-$i.txt 2>&1

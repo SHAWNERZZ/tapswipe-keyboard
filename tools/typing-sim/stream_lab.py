@@ -164,6 +164,7 @@ def main() -> None:
     ap.add_argument("--joins", action="store_true", help="print the join diagnosis")
     ap.add_argument("--tap-all", choices=["even", "pause"],
                     help="type every target letter as a tap instead of the recorded strokes")
+    ap.add_argument("--limit", type=int, help="only the first N attempts (a warm-up run)")
     ap.add_argument("--data", help="lab input JSON to use instead of the recording's attempts")
     ap.add_argument("--out", default="runs/stream-lab")
     ap.add_argument("--timeout", type=float, default=2400)
@@ -171,6 +172,8 @@ def main() -> None:
 
     events = load(args.recording)
     data = json.load(open(args.data)) if args.data else lab_data(events)
+    if args.limit:
+        data["attempts"] = data["attempts"][:args.limit]
     if args.tap_all:
         data = tap_all(data, newest_layout(events), args.tap_all)
     tune = {k: v for k, v in (("wordCost", args.word_cost), ("skipTapCost", args.skip_tap_cost),

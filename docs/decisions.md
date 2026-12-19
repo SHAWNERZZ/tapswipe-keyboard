@@ -926,3 +926,16 @@ are not):
 - Rejected: 2 contexts for runs up to 2 groups: 910, 7.9 calls.
 - Rejected: no decode across a pause over 600 ms (1200 before): 908, 6.0 calls; a pause mid-word
   to find a key would force a split.
+
+## 2026-12-19. Benchmark: the text-chat typing test joins; a warm-up run
+
+The user's text-chat typing test (64 words, 52 WPM, 98%) is the 9th recording in `lab_all.sh`.
+Baseline: 959 of 1045 (the first 8: 909; this one: 50 of 57). Its first tries match what the phone
+showed. The user's corrections were mostly strokes that missed letters ("you" for "your" with no r,
+"key" for "keys" with no s, a tap on a for "the"). One keyboard miss: "six of you" for "six if you"
+from a swipe that started squarely on i; the start check accepts a neighbouring key at no cost.
+
+Found: the first lab run after the emulator starts reads some words differently ("picked" for
+"could", "Kaine" for "alone"; 47 of 57 against 50 warm). The lab skips the keyboard's decoder
+preparation. `lab_all.sh` now runs one sentence first. The phone keeps its decoder loaded, so this
+should be lab-only.
