@@ -101,6 +101,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Speed: one context per run, two for one-group runs. Decoder
+  calls per stroke group 9.0 -> 6.5 at the same accuracy (908-909 of
+  988). Lab settings no longer leak from one run into the next.
 - 2026-12-19. Finished words stay put (stickiness), word-end check back
   on, word window 2, Shift capitals mid-sentence. Live replay test
   (`stream_lab.py --live`, `word_fates.py`, `late_changes.py`); lab_all

@@ -101,19 +101,31 @@ object TapSwipeStreamLab {
         File(dir, "done").writeText("1")
     }
 
+    /** The search's settings as the keyboard ships them, taken before any run changes them. */
+    private class SearchDefaults(val wordCost: Float, val skipTapCost: Float, val beam: Int, val maxUnits: Int,
+                                 val contextWords: Int, val contexts: Int, val stick: Float, val stickLast: Float,
+                                 val shortRun: Int, val contextsShort: Int)
+    private val SEARCH_DEFAULTS = TapSwipeStreamSearch.let {
+        SearchDefaults(it.WORD_COST, it.SKIP_TAP_COST, it.BEAM, it.MAX_UNITS, it.CONTEXT_WORDS, it.CONTEXTS_PER_UNIT,
+            it.STICK, it.STICK_LAST, it.SHORT_RUN, it.CONTEXTS_SHORT)
+    }
+
     private fun run(input: JSONObject): JSONObject {
         val dict = SwipeDecoderDictionary.latest?.get() ?: error("no swipe decoder yet: open the keyboard first")
         val norm = SwipeDecoderDictionary.currentNormalizers() ?: error("no keyboard layout yet")
-        input.optJSONObject("tune")?.let { t ->
-            TapSwipeStreamSearch.WORD_COST = t.optDouble("wordCost", TapSwipeStreamSearch.WORD_COST.toDouble()).toFloat()
-            TapSwipeStreamSearch.SKIP_TAP_COST = t.optDouble("skipTapCost", TapSwipeStreamSearch.SKIP_TAP_COST.toDouble()).toFloat()
-            TapSwipeStreamSearch.BEAM = t.optInt("beam", TapSwipeStreamSearch.BEAM)
-            TapSwipeStreamSearch.MAX_UNITS = t.optInt("maxUnits", TapSwipeStreamSearch.MAX_UNITS)
-            TapSwipeStreamSearch.CONTEXT_WORDS = t.optInt("contextWords", TapSwipeStreamSearch.CONTEXT_WORDS)
-            TapSwipeStreamSearch.CONTEXTS_PER_UNIT = t.optInt("contexts", TapSwipeStreamSearch.CONTEXTS_PER_UNIT)
-            TapSwipeStreamSearch.STICK = t.optDouble("stick", 6.0).toFloat()
-            TapSwipeStreamSearch.STICK_LAST = t.optDouble("stickLast", 6.0).toFloat()
-        }
+        // Every run starts from the defaults: a setting left out of one run must not keep the
+        // value an earlier run gave it.
+        val t = input.optJSONObject("tune") ?: JSONObject()
+        TapSwipeStreamSearch.WORD_COST = t.optDouble("wordCost", SEARCH_DEFAULTS.wordCost.toDouble()).toFloat()
+        TapSwipeStreamSearch.SKIP_TAP_COST = t.optDouble("skipTapCost", SEARCH_DEFAULTS.skipTapCost.toDouble()).toFloat()
+        TapSwipeStreamSearch.BEAM = t.optInt("beam", SEARCH_DEFAULTS.beam)
+        TapSwipeStreamSearch.MAX_UNITS = t.optInt("maxUnits", SEARCH_DEFAULTS.maxUnits)
+        TapSwipeStreamSearch.CONTEXT_WORDS = t.optInt("contextWords", SEARCH_DEFAULTS.contextWords)
+        TapSwipeStreamSearch.CONTEXTS_PER_UNIT = t.optInt("contexts", SEARCH_DEFAULTS.contexts)
+        TapSwipeStreamSearch.SHORT_RUN = t.optInt("shortRun", SEARCH_DEFAULTS.shortRun)
+        TapSwipeStreamSearch.CONTEXTS_SHORT = t.optInt("contextsShort", SEARCH_DEFAULTS.contextsShort)
+        TapSwipeStreamSearch.STICK = t.optDouble("stick", SEARCH_DEFAULTS.stick.toDouble()).toFloat()
+        TapSwipeStreamSearch.STICK_LAST = t.optDouble("stickLast", SEARCH_DEFAULTS.stickLast.toDouble()).toFloat()
         val tune = input.optJSONObject("tune") ?: JSONObject()
         // Experiments. joinStreams: each thumb's strokes in a run become one continuous path, taps
         // included. lmWeight: the language part of the score, times this. exactTaps: also read a
@@ -525,12 +537,13 @@ object TapSwipeStreamLab {
         for ((j, g) in groups.withIndex()) {
             sc.addGroup(g)
             val t0 = System.nanoTime()
+            val d0 = sc.decodes
             val best = TapSwipeStreamSearch.search(sc.groups(), (context + frozen).takeLast(3), sc, shown).firstOrNull() ?: continue
             shown = TapSwipeStreamSearch.passedKeys(best)
             val ms = (System.nanoTime() - t0) / 1e6
             words = best.words
             spans = best.spans.map { intArrayOf(it[0] + dropped, it[1] + dropped) }
-            out.put(JSONObject().put("g", j + 1).put("ms", ms)
+            out.put(JSONObject().put("g", j + 1).put("ms", ms).put("decodes", sc.decodes - d0)
                 .put("words", JSONArray(frozen + words))
                 .put("spans", JSONArray((frozenSpans + spans).map { JSONArray(listOf(it[0], it[1])) })))
             val real = words.indices.filter { words[it].isNotEmpty() }

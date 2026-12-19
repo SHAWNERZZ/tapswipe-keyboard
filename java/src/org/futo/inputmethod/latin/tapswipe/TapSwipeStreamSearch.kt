@@ -33,7 +33,15 @@ object TapSwipeStreamSearch {
      * Only the best this many readings at a unit get their own context. The rest reuse the best
      * reading's context, so a run is decoded at most this many times. Each decode is the cost.
      */
-    @JvmField var CONTEXTS_PER_UNIT = 2
+    @JvmField var CONTEXTS_PER_UNIT = 1
+
+    /**
+     * Runs of up to [SHORT_RUN] units get [CONTEXTS_SHORT] contexts instead: short words lean on
+     * context ("an" for "and" with one context). 2026-12-19: 2 contexts everywhere 909 of 988 at 9.0
+     * decodes a group; 1 everywhere 906 at 5.2; this 909 at 6.5.
+     */
+    @JvmField var SHORT_RUN = 1
+    @JvmField var CONTEXTS_SHORT = 2
 
     /**
      * Bonus for a word the keyboard already shows, on the same units, with a word shown after it:
@@ -106,7 +114,8 @@ object TapSwipeStreamSearch {
             for (i in maxOf(0, j - MAX_UNITS) until j) {
                 val lead = beams[i].firstOrNull()
                 for ((rank, r) in beams[i].withIndex()) {
-                    val own = if (rank < CONTEXTS_PER_UNIT || lead == null) r else lead
+                    val contexts = if (j - i <= SHORT_RUN) CONTEXTS_SHORT else CONTEXTS_PER_UNIT
+                    val own = if (rank < contexts || lead == null) r else lead
                     val ctx = (context + own.words.filter { it.isNotEmpty() }).takeLast(CONTEXT_WORDS)
                     val edge = if (i > 0) scorer.edgeBonus(i) else 0f
                     for ((w, s) in scorer.words(i, j, ctx).take(PER_SPAN)) {

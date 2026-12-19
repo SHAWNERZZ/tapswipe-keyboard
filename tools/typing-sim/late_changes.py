@@ -27,7 +27,7 @@ def snap_words(s):
 name = sys.argv[1]
 verbose = "-v" in sys.argv
 skip = {1: {"1.1"}, 2: {"2.1", "5.1", "6.1"}}
-c = Counter(); lines = []; ms = []
+c = Counter(); lines = []; ms = []; dec = []
 for d in sorted(glob.glob(f"runs/la-{name}-[0-9]")):
     k = int(d.rsplit("-", 1)[1])
     for a in json.load(open(f"{d}/out.json"))["attempts"]:
@@ -37,7 +37,7 @@ for d in sorted(glob.glob(f"runs/la-{name}-[0-9]")):
             live = ch.get("live") or []
             prev = None
             for s in live:
-                ms.append(s["ms"])
+                ms.append(s["ms"]); dec.append(s.get("decodes", 0))
                 cur = snap_words(s)
                 ok = right_flags([w for w, _ in cur], target)
                 if prev:
@@ -61,4 +61,5 @@ for d in sorted(glob.glob(f"runs/la-{name}-[0-9]")):
 print(f"{name}: {c['snapshots']} snapshots; late changes: broke {c['broke']}, fixed {c['fixed']}, churn {c['churn']}")
 ms.sort()
 if ms: print(f"  search per group: median {ms[len(ms)//2]:.0f} ms, p90 {ms[int(len(ms)*.9)]:.0f} ms, max {ms[-1]:.0f} ms")
+if dec: print(f"  decoder calls per group: mean {sum(dec)/len(dec):.1f}")
 for e in lines[:80]: print("   ", e)

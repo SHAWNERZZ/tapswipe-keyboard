@@ -116,6 +116,8 @@ def main() -> None:
     ap.add_argument("--double-apart", action="store_true", help="apart decode for 4-5 stroke runs with a double letter")
     ap.add_argument("--oov-lm-floor", type=float, help="lowest LM score for dictionary words the LM lacks")
     ap.add_argument("--gap-weight", type=float, help="weight on the pause before a word edge")
+    ap.add_argument("--short-run", type=int, help="runs up to this many units get --contexts-short contexts")
+    ap.add_argument("--contexts-short", type=int)
     ap.add_argument("--stick-last", type=float, help="bonus for keeping the last shown word as shown")
     ap.add_argument("--stick", type=float, help="bonus for keeping a passed word as shown")
     ap.add_argument("--live", type=int, help="replay group by group as the keyboard does, with this word window (0: no freezing)")
@@ -180,7 +182,7 @@ def main() -> None:
                               ("unexpectedCost", args.unexpected_cost),
                               ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
                               ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max), ("edgeCost", args.edge_cost),
-                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("gapCurve", args.gap_curve), ("gapWeightJoin", args.gap_weight_join), ("compoundBonus", args.compound_bonus), ("live", args.live), ("stick", args.stick), ("stickLast", args.stick_last), ("compoundBonusUsually", args.compound_bonus_usually), ("tapDownGaps", args.tap_down_gaps), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
+                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("gapCurve", args.gap_curve), ("gapWeightJoin", args.gap_weight_join), ("compoundBonus", args.compound_bonus), ("live", args.live), ("stick", args.stick), ("shortRun", args.short_run), ("contextsShort", args.contexts_short), ("stickLast", args.stick_last), ("compoundBonusUsually", args.compound_bonus_usually), ("tapDownGaps", args.tap_down_gaps), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
     if args.double_apart:
         tune["doubleApart"] = True

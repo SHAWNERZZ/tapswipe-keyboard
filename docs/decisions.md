@@ -907,3 +907,22 @@ later (59 to 62 visible, 62 of them by the next word's first stroke pulled into 
 - "and more": the end check makes "and" cost 3 when the swipe ended at y. Mid-sentence "anymore"
   in replay: 28 of 28 tries joined after "I don't want it", "I can't do this", "I'm not sure" and
   others; it splits after "is there", where "any more" is right.
+
+## 2026-12-19. Speed: two contexts only for one-group runs
+
+Profile, largest recording: about 120 ms of decoding a stroke group; main decodes of 1 to 3 group
+runs at beam 300 were half of it, and most runs were decoded twice (the two best readings'
+contexts). The decoder library has no way to reuse its encoder across contexts.
+
+Lab bug found: search settings (contexts, beam, word cost, units) kept the last run's value when
+a run left them out, so a run after `--contexts 1` also used 1. Every run now starts from the
+shipped defaults. Comparisons made after such runs on 2026-12-19 were redone.
+
+Live replay, 8 recordings, decoder calls per group (deterministic; milliseconds on the shared server
+are not):
+- 2 contexts (before): 909 of 988, 9.0 calls.
+- Kept: 1 context, 2 for one-group runs (`SHORT_RUN` 1, `CONTEXTS_SHORT` 2): 909, 6.5 calls.
+- Rejected: 1 context everywhere: 906, 5.2 calls ("an" for "and" twice, "LTE" for "let").
+- Rejected: 2 contexts for runs up to 2 groups: 910, 7.9 calls.
+- Rejected: no decode across a pause over 600 ms (1200 before): 908, 6.0 calls; a pause mid-word
+  to find a key would force a split.
