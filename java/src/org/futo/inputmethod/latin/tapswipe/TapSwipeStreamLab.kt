@@ -111,6 +111,8 @@ object TapSwipeStreamLab {
             TapSwipeStreamSearch.MAX_UNITS = t.optInt("maxUnits", TapSwipeStreamSearch.MAX_UNITS)
             TapSwipeStreamSearch.CONTEXT_WORDS = t.optInt("contextWords", TapSwipeStreamSearch.CONTEXT_WORDS)
             TapSwipeStreamSearch.CONTEXTS_PER_UNIT = t.optInt("contexts", TapSwipeStreamSearch.CONTEXTS_PER_UNIT)
+            TapSwipeStreamSearch.STICK = t.optDouble("stick", 6.0).toFloat()
+            TapSwipeStreamSearch.STICK_LAST = t.optDouble("stickLast", 6.0).toFloat()
         }
         val tune = input.optJSONObject("tune") ?: JSONObject()
         // Experiments. joinStreams: each thumb's strokes in a run become one continuous path, taps
@@ -153,6 +155,8 @@ object TapSwipeStreamLab {
         val compounds = tune.optBoolean("compounds", false)
         // Score with the keyboard's own TapSwipeStreamScorer instead of the experiments below.
         val useScorer = tune.optBoolean("useScorer", false)
+        // Live replay with this many open words (the keyboard's wordWindow); -1: one search per chunk.
+        val liveWindow = tune.optInt("live", -1)
         if (useScorer) {
             TapSwipeStreamScorer.SWIPE_END_COST = tune.optDouble("swipeEndCost", 0.0).toFloat()
             TapSwipeStreamScorer.PROPER_COST = tune.optDouble("properCostScorer", 3.0).toFloat()
@@ -171,7 +175,7 @@ object TapSwipeStreamLab {
             TapSwipeStreamScorer.DOUBLE_BONUS = tune.optDouble("doubleBonus", 3.0).toFloat()
             TapSwipeStreamScorer.APART_MAX_STROKES = tune.optInt("apartMax", 2)
             TapSwipeStreamScorer.APART_NEEDS_SWIPE = tune.optBoolean("apartNeedsSwipe", false)
-            TapSwipeStreamScorer.EDGE_COST = tune.optDouble("edgeCost", 0.0).toFloat()
+            TapSwipeStreamScorer.EDGE_COST = tune.optDouble("edgeCost", 3.0).toFloat()
             TapSwipeStreamScorer.EDGE_END = tune.optBoolean("edgeEnd", true)
             TapSwipeStreamScorer.TIMING_WEIGHT = tune.optDouble("timingWeight", 0.0).toFloat()
             TapSwipeStreamScorer.TIMING_CAP = tune.optDouble("timingCap", 1000.0).toFloat()
@@ -217,6 +221,8 @@ object TapSwipeStreamLab {
             val att = attempts.getJSONObject(a)
             val chunks = att.getJSONArray("chunks")
             val context = if (carryContext) carried else ArrayList()
+            // Words typed before the attempt, for a test of one word mid-sentence.
+            if (att.has("context")) { context.clear(); context.addAll(att.getString("context").split(" ").filter { it.isNotEmpty() }) }
             val outChunks = JSONArray()
             for (c in 0 until chunks.length()) {
                 val ch = chunks.getJSONObject(c)
@@ -396,7 +402,16 @@ object TapSwipeStreamLab {
                         .put("best", kept.firstOrNull()?.text ?: ""))
                     lastMark = now
                 }
-                val top = best.firstOrNull()
+                var top = best.firstOrNull()
+                // Live replay: the keyboard's own loop, one group at a time, so what the user saw
+                // after each group is on record, and the final words are the keyboard's.
+                val live = JSONArray()
+                if (useScorer && liveWindow >= 0) {
+                    val lr = liveReplay(dict, (0 until bounds.size - 1).map { g -> strokes.subList(bounds[g], bounds[g + 1])
+                        .map { TapSwipeStreamScorer.Stroke(it.swipe, it.code, it.right, it.group, it.seg, it.downT) } },
+                        context.takeLast(3), liveWindow, live)
+                    if (lr != null) top = lr
+                }
                 // Diagnosis: for neighbouring words of the best reading, what the joined strokes
                 // decode to, against the split's own piece scores.
                 val joins = JSONArray()
@@ -460,7 +475,8 @@ object TapSwipeStreamLab {
                     .put("profile", JSONObject().also { o -> prod?.profile?.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) } })
                     .put("calls", calls)
                     .put("decodeMs", decodeMs)
-                    .put("perUnit", perUnit))
+                    .put("perUnit", perUnit)
+                    .put("live", live))
             }
             outAttempts.put(JSONObject().put("id", att.getString("id")).put("text", att.getString("text"))
                 .put("chunks", outChunks))
@@ -490,6 +506,46 @@ object TapSwipeStreamLab {
             .readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toHashSet()
         vocab = v
         v
+    }
+
+    /**
+     * The keyboard's loop (TapSwipeSpaceless.decode): add a group, read the open groups again, and
+     * freeze the words older than the newest [window]. Puts one snapshot per group in [out]: the
+     * words shown, frozen and open, with absolute spans. Returns the final reading.
+     */
+    private fun liveReplay(dict: SwipeDecoderDictionary, groups: List<List<TapSwipeStreamScorer.Stroke>>,
+                           context: List<String>, window: Int, out: JSONArray): TapSwipeStreamSearch.Reading? {
+        val sc = TapSwipeStreamScorer(dict)
+        val frozen = ArrayList<String>()
+        val frozenSpans = ArrayList<IntArray>()
+        var dropped = 0
+        var words: List<String> = emptyList()
+        var spans: List<IntArray> = emptyList()
+        var shown: Set<String> = emptySet()
+        for ((j, g) in groups.withIndex()) {
+            sc.addGroup(g)
+            val t0 = System.nanoTime()
+            val best = TapSwipeStreamSearch.search(sc.groups(), (context + frozen).takeLast(3), sc, shown).firstOrNull() ?: continue
+            shown = TapSwipeStreamSearch.passedKeys(best)
+            val ms = (System.nanoTime() - t0) / 1e6
+            words = best.words
+            spans = best.spans.map { intArrayOf(it[0] + dropped, it[1] + dropped) }
+            out.put(JSONObject().put("g", j + 1).put("ms", ms)
+                .put("words", JSONArray(frozen + words))
+                .put("spans", JSONArray((frozenSpans + spans).map { JSONArray(listOf(it[0], it[1])) })))
+            val real = words.indices.filter { words[it].isNotEmpty() }
+            if (window > 0 && real.size > window) {
+                val keep = real.size - window
+                val lastFrozen = real[keep - 1]
+                for (k in 0..lastFrozen) if (words[k].isNotEmpty()) { frozen.add(words[k]); frozenSpans.add(spans[k]) }
+                val cut = best.spans[lastFrozen][1]
+                sc.dropLeadingGroups(cut)
+                dropped += cut
+                shown = TapSwipeStreamSearch.passedKeys(best, cut)
+                words = words.drop(lastFrozen + 1); spans = spans.drop(lastFrozen + 1)
+            }
+        }
+        return TapSwipeStreamSearch.Reading(frozen + words, frozenSpans + spans, 0f)
     }
 
     private fun parse(arr: JSONArray, norm: org.futo.inputmethod.latin.TapSwipeNormalizers): List<Stroke> {

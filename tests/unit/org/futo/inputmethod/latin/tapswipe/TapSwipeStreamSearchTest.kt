@@ -43,4 +43,30 @@ class TapSwipeStreamSearchTest {
         TapSwipeStreamSearch.search(groups(2), emptyList(), s) { _, kept -> seen.add(kept.first().text) }
         assertEquals(listOf("I", "I think"), seen)
     }
+
+    @Test
+    fun aFinishedWordResistsTheNextStroke() {
+        // After unit 0 the keyboard showed "the". Unit 1 alone reads weakly; "then" over both a bit
+        // better. Without stickiness the shown word changes; with it, it stays.
+        val s = scorer(mapOf("0:1" to ("the" to 10f), "1:2" to ("c" to 1f), "0:2" to ("then" to 12f)))
+        val shown = TapSwipeStreamSearch.passedKeys(TapSwipeStreamSearch.search(groups(1), emptyList(), s).first())
+        val saved = TapSwipeStreamSearch.STICK_LAST
+        try {
+            TapSwipeStreamSearch.STICK_LAST = 0f
+            assertEquals("then", TapSwipeStreamSearch.search(groups(2), emptyList(), s, shown).first().text)
+            TapSwipeStreamSearch.STICK_LAST = 6f
+            assertEquals("the c", TapSwipeStreamSearch.search(groups(2), emptyList(), s, shown).first().text)
+        } finally { TapSwipeStreamSearch.STICK_LAST = saved }
+    }
+
+    @Test
+    fun aFinishedWordMayGrowIntoItsCompound() {
+        val s = scorer(mapOf("0:1" to ("any" to 10f), "1:2" to ("more" to 3f), "0:2" to ("anymore" to 12f)))
+        val shown = TapSwipeStreamSearch.passedKeys(TapSwipeStreamSearch.search(groups(1), emptyList(), s).first())
+        val saved = TapSwipeStreamSearch.STICK_LAST
+        try {
+            TapSwipeStreamSearch.STICK_LAST = 6f
+            assertEquals("anymore", TapSwipeStreamSearch.search(groups(2), emptyList(), s, shown).first().text)
+        } finally { TapSwipeStreamSearch.STICK_LAST = saved }
+    }
 }

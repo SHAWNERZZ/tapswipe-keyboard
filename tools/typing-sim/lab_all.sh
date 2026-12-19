@@ -1,5 +1,6 @@
 # usage: lab_all.sh NAME [stream_lab args...]
-# The keyboard's scorer and its defaults are on. Args given here override them.
+# The keyboard's scorer and its defaults are on, replayed group by group as the keyboard
+# reads (--live 2, its word window). Args given here override them.
 # Scores the stream lab on every recording: the two stream tests (final attempts) and the
 # typing tests (first tries per sentence). Prints the total and the misses.
 cd /Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim
@@ -9,7 +10,7 @@ i=0
 for R in "$D"/streamtest-*.jsonl "$D"/typingtest-20261207-19*.jsonl "$D"/typingtest-20261207-20*.jsonl "$D"/typingtest-20261208-*.jsonl; do
   i=$((i+1))
   fix=""; [[ "$R" == *20261129-210135* ]] && fix="--fix 7.1:send=tell"
-  pipenv run python stream_lab.py "$R" $fix --use-scorer --word-cost 12 --swipe-end-cost 0 "$@" --out runs/la-$n-$i > runs/la-$n-$i.txt 2>&1
+  pipenv run python stream_lab.py "$R" $fix --use-scorer --word-cost 12 --swipe-end-cost 0 --live 2 "$@" --out runs/la-$n-$i > runs/la-$n-$i.txt 2>&1
 done
 python3 - "$n" "$i" <<'PY'
 import re, sys

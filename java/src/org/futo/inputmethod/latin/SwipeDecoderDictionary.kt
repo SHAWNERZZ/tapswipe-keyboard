@@ -319,7 +319,7 @@ val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_space
  * Spaceless typing: how many of the newest words the search may still change. Older words are final
  * and leave the search. 0 reads the whole stretch (the whole sentence) every time.
  */
-val TapSwipeSpacelessWindowSetting = SettingsKey(intPreferencesKey("tapswipe_spaceless_window"), 5)
+val TapSwipeSpacelessWindowSetting = SettingsKey(intPreferencesKey("tapswipe_spaceless_window"), 2)
 
 /** What one tap of the backspace key removes. See [TapSwipeBackspaceTapSetting]. */
 object BackspaceTap {

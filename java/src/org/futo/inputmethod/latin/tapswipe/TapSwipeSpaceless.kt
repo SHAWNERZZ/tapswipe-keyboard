@@ -133,6 +133,9 @@ object TapSwipeSpaceless {
      */
     private class Peck(val word: String, val taps: Int, val whole: Boolean)
 
+    /** Worker thread: the passed words of the last reading, for [TapSwipeStreamSearch.STICK]. */
+    private var shownKeys: Set<String> = emptySet()
+
     /** The Peck choices of the last reading, short first. */
     private var pecks: List<Peck> = emptyList()
 
@@ -164,7 +167,7 @@ object TapSwipeSpaceless {
     /** How many of the newest words the search may still change. 0 reads the whole stretch. */
     @Volatile
     @JvmStatic
-    var wordWindow = 5
+    var wordWindow = 2
 
     @JvmStatic
     fun attach(ime: InputMethodService) {
@@ -182,7 +185,7 @@ object TapSwipeSpaceless {
         } catch (e: Exception) { false }
         enabled = on && info != null && plainText(info.inputType)
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
-        wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 5 }
+        wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 2 }
         editing = false
     }
 
@@ -469,6 +472,22 @@ object TapSwipeSpaceless {
             }
         }
         if (strokes.isEmpty()) return
+        // Shift (or caps lock) before this gesture: its word gets a capital, and starts here.
+        val element = kb.mId.mElementId
+        val caps = when (element) {
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED,
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCK_SHIFTED -> TapSwipeStreamScorer.CAPS_FIRST
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCKED -> TapSwipeStreamScorer.CAPS_ALL
+            else -> 0
+        }
+        if (caps != 0) for (i in strokes.indices) strokes[i] = strokes[i].withCaps(caps)
+        // A one-shot Shift ends with its gesture, as after a typed letter. The automatic Shift of a
+        // sentence start ends too: the stretch capitalizes its first word itself.
+        if (element == org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED ||
+            element == org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_AUTOMATIC_SHIFTED) {
+            org.futo.inputmethod.keyboard.KeyboardSwitcher.getInstance()
+                .requestUpdatingShiftState(Constants.TextUtils.CAP_MODE_OFF)
+        }
         groupCount++
         val gen = ++generation
         val keyboard = kb
@@ -507,6 +526,7 @@ object TapSwipeSpaceless {
         worker.execute {
             scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
             frozen.clear()
+            shownKeys = emptySet()
             emitted = 0
             pendingCommit.set("")
             latest = ""
@@ -549,9 +569,12 @@ object TapSwipeSpaceless {
         try {
             if (!DictionaryFacilitatorImpl.prepareSwipeDecoder(kb)) return
             val started = SystemClock.uptimeMillis()
-            val best = TapSwipeStreamSearch.search(sc.groups(), (contextWords + frozen).takeLast(3), sc)
+            val best = TapSwipeStreamSearch.search(sc.groups(), (contextWords + frozen).takeLast(3), sc, shownKeys)
                 .firstOrNull() ?: return
-            var words = best.words
+            // Words the user has now typed past: they keep a bonus for staying as they are.
+            shownKeys = TapSwipeStreamSearch.passedKeys(best)
+            // Shift: a word whose first group was typed after Shift gets a capital (caps lock: all).
+            var words = best.words.mapIndexed { k, w -> withCaps(w, sc.groupCaps(best.spans[k][0])) }
             // Choices for the last word: the next best words for its strokes, already scored.
             val li = words.indexOfLast { it.isNotEmpty() }
             val choices = if (li >= 0) {
@@ -618,6 +641,7 @@ object TapSwipeSpaceless {
                 val lastFrozen = real[keep - 1]
                 frozen.addAll(real.take(keep).map { words[it] })
                 sc.dropLeadingGroups(best.spans[lastFrozen][1])
+                shownKeys = TapSwipeStreamSearch.passedKeys(best, best.spans[lastFrozen][1])
                 words = words.drop(lastFrozen + 1)
             }
             // Frozen words are committed for real, so only the open words stay underlined and a
@@ -633,7 +657,8 @@ object TapSwipeSpaceless {
             latestGroups = sc.groupCount
             val text = latest
             if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
-            val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
+            val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
+            val shownChoices = choices.map { withCaps(it, lastCaps) }.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             // Bit i set: choice i is a Peck word.
             val peckMask = pecks.indices.fold(0) { m, i -> m or (1 shl (i + 1)) }
             if (BuildConfig_DEBUG) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
@@ -661,11 +686,17 @@ object TapSwipeSpaceless {
             .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
         val joined = sc.words(from, to, ctx).firstOrNull { (w, _) ->
             !w.equals(words[pi], ignoreCase = true) && !w.equals(words[li], ignoreCase = true) } ?: return null
-        val a = sc.words(from, mid, ctx).firstOrNull { it.first == words[pi] }?.second ?: return null
-        val b = lastCands.firstOrNull { it.first == words[li] }?.second ?: return null
+        val a = sc.words(from, mid, ctx).firstOrNull { it.first.equals(words[pi], ignoreCase = true) }?.second ?: return null
+        val b = lastCands.firstOrNull { it.first.equals(words[li], ignoreCase = true) }?.second ?: return null
         val split = a + b - TapSwipeStreamSearch.WORD_COST + sc.edgeBonus(mid)
         if (BuildConfig_DEBUG) Log.d(TAG, "join ${words[pi]} ${words[li]} %.1f vs ${joined.first} %.1f".format(split, joined.second))
         return joined.first.takeIf { joined.second >= split - JOIN_MARGIN }
+    }
+
+    private fun withCaps(w: String, caps: Int): String = when (caps) {
+        TapSwipeStreamScorer.CAPS_ALL -> w.uppercase()
+        TapSwipeStreamScorer.CAPS_FIRST -> w.replaceFirstChar { it.uppercaseChar() }
+        else -> w
     }
 
     /** [start]: these are the first words of the stretch, which get its prefix and capital. */
@@ -797,7 +828,7 @@ object TapSwipeSpaceless {
         worker.execute {
             val s = saved ?: return@execute
             saved = null
-            scorer = s.scorer; frozen.clear(); frozen.addAll(s.frozen); emitted = s.emitted
+            scorer = s.scorer; frozen.clear(); frozen.addAll(s.frozen); emitted = s.emitted; shownKeys = emptySet()
             latest = s.latest; latestWords = s.words; latestStart = s.start; latestGroups = s.groups
             pendingCommit.set("")
         }

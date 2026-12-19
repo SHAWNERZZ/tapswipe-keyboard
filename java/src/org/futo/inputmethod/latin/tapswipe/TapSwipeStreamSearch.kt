@@ -35,6 +35,39 @@ object TapSwipeStreamSearch {
      */
     @JvmField var CONTEXTS_PER_UNIT = 2
 
+    /**
+     * Bonus for a word the keyboard already shows, on the same units, with a word shown after it:
+     * the user has typed past it. A new reading must beat the shown one by this much to change it.
+     */
+    @JvmField var STICK = 6f
+
+    /**
+     * Bonus for the last word shown, on the same units: a word the user may have finished. It
+     * resists the next word's first stroke being pulled into it ("the" then "then").
+     */
+    @JvmField var STICK_LAST = 6f
+
+    /** [longer] is [word] grown into a closed compound ("any" into "anymore"). */
+    private fun grows(word: String, longer: String): Boolean {
+        val l = longer.lowercase()
+        return l.length > word.length && l.startsWith(word) &&
+            (l in TapSwipeCompounds.ALWAYS || l in TapSwipeCompounds.USUALLY)
+    }
+
+    /** Key of a shown word for [search]'s shown set. */
+    @JvmStatic
+    fun shownKey(word: String, from: Int, to: Int): String = "${word.lowercase()}:$from:$to"
+
+    /** The shown set for a reading: its words by [shownKey], the last marked "last:". */
+    @JvmStatic
+    fun passedKeys(r: Reading, shift: Int = 0): Set<String> {
+        val real = r.words.indices.filter { r.words[it].isNotEmpty() }
+        return real.mapIndexedNotNull { n, k ->
+            val a = r.spans[k][0] - shift; val b = r.spans[k][1] - shift
+            if (a < 0) null else (if (n == real.size - 1) "last:" else "") + shownKey(r.words[k], a, b)
+        }.toSet()
+    }
+
     class Group(@JvmField val loneTap: Boolean)
 
     interface Scorer {
@@ -58,9 +91,14 @@ object TapSwipeStreamSearch {
     @JvmStatic
     fun search(
         units: List<Group>, context: List<String>, scorer: Scorer,
+        shown: Set<String> = emptySet(),
         onUnit: (Int, List<Reading>) -> Unit = { _, _ -> }
     ): List<Reading> {
         val n = units.size
+        // The last word shown: it may grow into a compound that starts with it ("any" then "anymore").
+        val last = shown.firstOrNull { it.startsWith("last:") }?.removePrefix("last:")?.split(':')
+        val lastWord = last?.getOrNull(0); val lastFrom = last?.getOrNull(1)?.toIntOrNull() ?: -1
+        val lastTo = last?.getOrNull(2)?.toIntOrNull() ?: -1
         val beams = ArrayList<List<Reading>>(n + 1)
         beams.add(listOf(Reading(emptyList(), emptyList(), 0f)))
         for (j in 1..n) {
@@ -72,7 +110,12 @@ object TapSwipeStreamSearch {
                     val ctx = (context + own.words.filter { it.isNotEmpty() }).takeLast(CONTEXT_WORDS)
                     val edge = if (i > 0) scorer.edgeBonus(i) else 0f
                     for ((w, s) in scorer.words(i, j, ctx).take(PER_SPAN)) {
-                        next.add(Reading(r.words + w, r.spans + intArrayOf(i, j), r.score + s - WORD_COST + edge))
+                        val keep = if (shown.isEmpty()) 0f else {
+                            val key = shownKey(w, i, j)
+                            if (key in shown) STICK else if ("last:$key" in shown) STICK_LAST
+                            else if (i == lastFrom && j > lastTo && lastWord != null && grows(lastWord, w)) STICK_LAST else 0f
+                        }
+                        next.add(Reading(r.words + w, r.spans + intArrayOf(i, j), r.score + s - WORD_COST + edge + keep))
                     }
                     if (i == j - 1 && units[i].loneTap) {
                         next.add(Reading(r.words + "", r.spans + intArrayOf(i, j), r.score - SKIP_TAP_COST))

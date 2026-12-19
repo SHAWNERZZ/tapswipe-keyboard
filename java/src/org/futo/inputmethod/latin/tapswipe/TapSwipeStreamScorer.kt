@@ -32,8 +32,12 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
          * would include the tap's own hold (55 to 130 ms) and make a quick tap look like a new word.
          */
         @JvmField val downT: Float = Float.NaN,
+        /** Shift state when typed: 0 none, [CAPS_FIRST] Shift (a capital), [CAPS_ALL] caps lock. */
+        @JvmField val caps: Int = 0,
     ) {
         val letter: Char get() = if (code > 0) Character.toLowerCase(code.toChar()) else '?'
+        fun withCaps(c: Int) = Stroke(swipe, code, right, group, seg, downT, c)
+
         /** When the finger touched down: for a pause before this stroke. */
         val startT: Float get() = if (!swipe && !downT.isNaN()) downT else seg.t.first()
     }
@@ -61,6 +65,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     /** True when group [g] is one tap. */
     fun isTapGroup(g: Int): Boolean = g in 0 until groupCount &&
         bounds[g + 1] - bounds[g] == 1 && !strokes[bounds[g]].swipe
+
+    /** Shift state of group [g]: 0, [CAPS_FIRST] or [CAPS_ALL]. */
+    fun groupCaps(g: Int): Int = if (g in 0 until groupCount) strokes[bounds[g]].caps else 0
 
     /** The tapped letter of group [g], which must be one tap ([isTapGroup]). */
     fun tapLetter(g: Int): Char = strokes[bounds[g]].letter
@@ -117,7 +124,14 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
      * soft weight, so other evidence can still win, as the user's pace varies.
      */
     override fun edgeBonus(i: Int): Float {
-        if (GAP_WEIGHT <= 0f || i <= 0 || i >= groupCount) return 0f
+        if (i <= 0 || i >= groupCount) return 0f
+        // Shift before a group starts a word there: the user asked for a capital.
+        val shift = if (groupCaps(i) == CAPS_FIRST) SHIFT_EDGE_BONUS else 0f
+        if (GAP_WEIGHT <= 0f) return shift
+        return shift + pauseBonus(i)
+    }
+
+    private fun pauseBonus(i: Int): Float {
         val llr = if (GAP_CURVE == 2) gapLlrThumb(gapBefore(i), sameThumbBefore(i)) else gapLlr(gapBefore(i))
         // A quick continuation argues against an edge more firmly than a long pause argues for one:
         // a pause inside a word happens ("simplest"), a word edge under 50 ms almost never does.
@@ -274,6 +288,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         } else null
         val tapSets = anchors(part)
         val edges = edges(part)
+        val shifted = part.firstOrNull()?.caps == CAPS_FIRST
         val out = ArrayList<Pair<String, Float>>()
         raw?.forEach {
             // A run of taps types one letter per tap: the decoder reads a lone tap on s as "as".
@@ -294,7 +309,8 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 it.word.lowercase().trimEnd('s') !in CALENDAR_WORDS
             val score = it.score - LM * it.lmScore + LM * LM_WEIGHT * lmEff -
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
-                (if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
+                // After Shift the user asked for a capital: a name is likely, not a cost.
+                (if (proper && shifted) -SHIFT_NAME_BONUS else if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
                 TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
                 minOf(TIMING_CAP, TIMING_WEIGHT * (timing?.get(it.word) ?: 0f)) -
                 (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f) -
@@ -602,6 +618,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         /** Lowest language score for a dictionary word outside the model's list. Very low: off. */
         @JvmField var OOV_LM_FLOOR = -100f
 
+        const val CAPS_FIRST = 1
+        const val CAPS_ALL = 2
+
+        /** Bonus for a capitalized dictionary word (a name) typed after Shift. */
+        @JvmField var SHIFT_NAME_BONUS = 3f
+
+        /** Bonus for a word edge before a group typed after Shift. */
+        @JvmField var SHIFT_EDGE_BONUS = 20f
+
         /** Bonus for a word of [TapSwipeCompounds.ALWAYS] read across two groups or more. */
         @JvmField var COMPOUND_BONUS = 16f
 
@@ -676,7 +701,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         @JvmField var TAP_SUBST_COST = 5f
 
         /** A word that does not start or end near where its strokes did. 0 turns it off. */
-        @JvmField var EDGE_COST = 0f
+        @JvmField var EDGE_COST = 3f
         /** Also the end. A lifting finger overshoots, so ends are less sure than starts. */
         @JvmField var EDGE_END = true
 

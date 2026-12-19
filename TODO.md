@@ -101,6 +101,11 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Finished words stay put (stickiness), word-end check back
+  on, word window 2, Shift capitals mid-sentence. Live replay test
+  (`stream_lab.py --live`, `word_fates.py`, `late_changes.py`); lab_all
+  now runs live. Benchmark 904 -> 910 of 988; visible late changes
+  59 -> 31.
 - 2026-12-12. Closed compounds ("anything", "anymore", "into") score
   higher when the strokes also read as their two halves; a two-tier list
   in TapSwipeCompounds.kt. Benchmark 904 of 988.

@@ -873,3 +873,37 @@ User request: score two words much higher when together they make a common word.
   and "it may be late" stay split; "is there anything else" and "i don't want it anymore" join.
   At 120 ms apart "any more questions" joins.
 - Rejected: USUALLY at 12: "anymore questions", "everyone of them" even at 250 ms.
+
+## 2026-12-19. Finished words stay put; Shift capitals; word-end check back on
+
+User report: most wrong words are words that changed after the user had typed past them; Shift
+mid-sentence does nothing; "and more" read from a-tap, n-y, m-o, r-e with no stroke near d.
+
+New test: `stream_lab.py --live W` replays each recording one stroke group at a time, as the
+keyboard reads, and keeps what was shown after each group. `word_fates.py NAME` sorts each word by
+what happened after its last stroke; `late_changes.py NAME` lists changes to words already passed.
+`lab_all.sh` now runs live (window 2), so its score is the keyboard's.
+
+Measured on the 8 recordings (950 words), before: 817 steady, 80 right when finished but changed
+later (59 to 62 visible, 62 of them by the next word's first stroke pulled into the word: "the" to
+"then", "my" to "miss"), 4 to 5 right when finished and wrong at the end.
+
+- Kept: stickiness. A word already shown keeps a bonus for staying on the same strokes: 6 for a word
+  with a word after it (`STICK`), 6 for the last word (`STICK_LAST`). A last word may still grow
+  into a closed compound that starts with it ("any" to "anymore"); without that, every "anymore"
+  attempt stayed "any more". Visible flickers 59 to 31, right-then-wrong 5 to 0.
+- Kept: the word-end check (`EDGE_COST` 3): a word must start and end near its strokes' ends. Off
+  since 2026-12-07 (it cost 2 to 3 words then); with stickiness it gains. Live, window 2:
+  none 904, stickiness 902, stickiness + end check 3: 910, end check 4: 910, 6: 906.
+- Kept: word window 2 (was 5): 904 at 5, 3 and 2; search per group median 113 to 93 ms.
+- Rejected: last-word stickiness 12: flickers 6, but 892 (words typed in pieces stick to the first
+  piece: "simple" for "simplest").
+- Trade-off: a pair joined while shown stays joined when the next word arrives: "any more
+  questions" now reads "Anymore questions" at 250 ms between words.
+- Kept: Shift. A gesture typed after Shift gets a capital (caps lock: all capitals), a word edge
+  bonus before it (`SHIFT_EDGE_BONUS` 20), and names gain 3 instead of costing 3. One-shot Shift
+  and the automatic sentence Shift end with the gesture. Emulator: "I met Paris today", "We saw
+  Mike and Anna" (without the name rule: "More and As").
+- "and more": the end check makes "and" cost 3 when the swipe ended at y. Mid-sentence "anymore"
+  in replay: 28 of 28 tries joined after "I don't want it", "I can't do this", "I'm not sure" and
+  others; it splits after "is there", where "any more" is right.
