@@ -990,3 +990,37 @@ A review with no context of the fork found the issues below. Each was checked ag
   stroke). The tuned weights still come from one typist; noted in TODO.
 - `tools/typing-sim/spaceless_cases.py` replays short cases on the emulator with the text each must
   leave: the s rule, Shift, a Peck pick, reopen.
+
+## 2026-12-19. Learning in spaceless typing (plan: docs/learning-plan.md)
+
+- **65535 pair count (B1).** Fixed: the check and the -1 of `forgetOneUse` run in one write task
+  (`ExpandableBinaryDictionary.forgetOneUseIfCounted`), so two forgets in a row cannot both see 1.
+  Reads treat 60000 or more as 0, so an entry that already wrapped stops counting. Rejected: a
+  clamp in the native update. It needs a native rebuild for the same result.
+- **Learn a stretch's words when it ends (C).** Frozen words wait for the commit; open words
+  still wait for the reopen chance. Rejected: learn at the end of each sentence. A stretch is
+  already about a sentence, and an extra boundary adds state for no case seen.
+- **Taking spaceless words back (B2).** Learned spaceless words are fresh, as normal typing's
+  are: a delete that reaches one gives back its use and its pair. A new stretch ends the fresh
+  words. The fresh list holds 16 words, not 4: a stretch commits a sentence at once.
+- **Pair bonus (A).** 3 points at 20 uses, after the word before (half the word bonus). The pairs
+  of a word are read once per stretch. Not measured: the lab turns personal history off, as the
+  emulator's history comes from simulator runs. The benchmark only shows it is harmless without
+  history. Rejected: the same weight as the word bonus (6). A wrong pair costs more than a wrong
+  word, and both add up.
+- **Key positions from spaceless strokes (D1).** Words that stand teach the touch model through
+  the same aligner and plausibility check as normal swiping. Gates: 3 letters or more, a swipe
+  (Peck words teach nothing), one finger at a time, and the scorer's top word for its strokes,
+  3 points ahead of the next. Strip picks skip the open words. A deleted word takes its samples
+  back (the learner keeps 16 batches, not 1). Emulator: six sentences typed 0.3 key heights low
+  moved 18 of 19 keys down; all-tap typing taught nothing; deleting "send" and "the" took both
+  back. Rejected: the decoder's margin as the confidence gate. Spaceless decodes many spans and
+  reranks the decoder's words, so the last decode's margin is not about this word.
+- **The scorer uses the decoder's key centres (D2).** The word-end check, the tap anchors, the
+  exact-tap miss cost and the apostrophe check measure to the centres the decoder got: the learned
+  ones when adaptive geometry is on. The learner still measures to the default centres. Off (the
+  default), nothing changes.
+- Benchmark with learning off: 959 of 1045, the same total. A few words in recording 8 differ
+  between installs of the same build (lab noise; see TODO). A lab switch
+  (`--scoring-learned false`) confirmed the scorer's centres: in 31465 calls during a run, the
+  learned and default near-letter sets never differed.

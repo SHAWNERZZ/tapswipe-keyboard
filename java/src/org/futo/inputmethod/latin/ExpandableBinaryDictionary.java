@@ -396,6 +396,55 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         });
     }
 
+    /** A history count this high wrapped from 0 (a 16-bit -1): it counts as 0. */
+    public static final int WRAPPED_COUNT = 60000;
+
+    /**
+     * Takes one use off the first of [forms] with a use, and off its pair with the first of
+     * [prevForms] that has one. The check and the -1 run in one write task: writes run one at a
+     * time, so a second forget right after sees the first one's result. Checked on the caller's
+     * thread instead, two forgets in a row both saw 1, and the second wrapped the count to 65535.
+     */
+    public void forgetOneUseIfCounted(@Nonnull final String[] forms, @Nullable final String[] prevForms,
+            final int timestamp) {
+        updateDictionaryWithWriteLock(new Runnable() {
+            @Override
+            public void run() {
+                final BinaryDictionary b = getBinaryDictionary();
+                if (b == null) return;
+                String form = null;
+                for (final String f : forms) {
+                    final WordProperty p = b.getWordProperty(f, false);
+                    if (p != null && p.mProbabilityInfo != null && p.mProbabilityInfo.mCount > 0
+                            && p.mProbabilityInfo.mCount < WRAPPED_COUNT) {
+                        form = f;
+                        break;
+                    }
+                }
+                if (form == null) return;
+                // The update counts the pair too, so pass the previous word only when the pair
+                // has a use to take back.
+                NgramContext context = NgramContext.EMPTY_PREV_WORDS_INFO;
+                if (prevForms != null) {
+                    search:
+                    for (final String pf : prevForms) {
+                        final WordProperty pp = b.getWordProperty(pf, false);
+                        if (pp == null || pp.mNgrams == null) continue;
+                        for (final org.futo.inputmethod.latin.makedict.NgramProperty n : pp.mNgrams) {
+                            if (n.mTargetWord == null || n.mTargetWord.mProbabilityInfo == null) continue;
+                            final int c = n.mTargetWord.mProbabilityInfo.mCount;
+                            if (n.mTargetWord.mWord.equals(form) && c > 0 && c < WRAPPED_COUNT) {
+                                context = new NgramContext(new NgramContext.WordInfo(pf));
+                                break search;
+                            }
+                        }
+                    }
+                }
+                b.updateEntriesForWordWithNgramContext(context, form, true, -1, timestamp);
+            }
+        });
+    }
+
     /**
      * Used by Sketch.
      * {@see https://cs.corp.google.com/#android/vendor/unbundled_google/packages/LatinIMEGoogle/tools/sketch/ime-simulator/src/org/futo/inputmethod/sketch/imesimulator/ImeSimulator.java&q=updateEntriesForInputEventsCallback&l=286}

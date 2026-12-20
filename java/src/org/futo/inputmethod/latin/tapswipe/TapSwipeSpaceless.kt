@@ -107,6 +107,23 @@ object TapSwipeSpaceless {
     private fun sameLetters(word: String, tapped: String): Boolean =
         word.lowercase().filter { it != '\'' } == tapped.lowercase().filter { it != '\'' }
 
+    /** Frozen words committed during this stretch, learned when it ends. Main thread. */
+    private val frozenToLearn = StringBuilder()
+
+    /**
+     * The stretch's frozen words are learned when it ends, not as they freeze: everything a
+     * stretch teaches is learned at one moment, and a delete right after can still take it back.
+     */
+    private fun learnFrozen() {
+        val keys = ArrayList<TapSwipeLearner.SpacelessWord>()
+        while (true) keys.add(frozenKeys.poll() ?: break)
+        if (frozenToLearn.isEmpty()) return
+        val t = frozenToLearn.toString()
+        frozenToLearn.setLength(0)
+        learn(t)
+        learnKeyPositions(keys)
+    }
+
     private fun learn(text: String, peckWord: String? = null) {
         val words = Regex("[\\p{L}']+").findAll(text).map { it.value }.toList()
         if (words.isEmpty()) return
@@ -192,7 +209,8 @@ object TapSwipeSpaceless {
                          val t0: Long, val learnPrev: String?,
                          /** Characters the commit wrote. */ val committed: Int,
                          /** The open words, learned once a reopen is no longer possible. */ val learnText: String,
-                         /** The word before them, for learning. */ val learnCtx: String?)
+                         /** The word before them, for learning. */ val learnCtx: String?,
+                         /** Their strokes, for the key positions. */ val learnKeys: List<TapSwipeLearner.SpacelessWord>)
     private var reopen: Reopen? = null
 
     /**
@@ -205,6 +223,39 @@ object TapSwipeSpaceless {
         if (r.learnText.isEmpty()) return
         learnPrev = r.learnCtx
         learn(r.learnText)
+        learnKeyPositions(r.learnKeys)
+    }
+
+    /** Key positions are learned on this stretch's words (TapSwipeLearner); read once per stretch. */
+    @Volatile private var learnKeys = false
+
+    /**
+     * Worker thread: evidence for the key positions from frozen words, waiting for the stretch to
+     * end ([learnFrozen]); and from the open words of the last reading, taken at the commit.
+     */
+    private val frozenKeys = java.util.concurrent.ConcurrentLinkedQueue<TapSwipeLearner.SpacelessWord>()
+    private var latestKeys: List<TapSwipeLearner.SpacelessWord> = emptyList()
+
+    private fun learnKeyPositions(words: List<TapSwipeLearner.SpacelessWord>) {
+        if (words.isEmpty()) return
+        val ime = ime() ?: return
+        TapSwipeLearner.onSpacelessWords(ime, words,
+            org.futo.inputmethod.latin.settings.Settings.getInstance().current)
+    }
+
+    /**
+     * Worker thread: the key-position evidence in word [k] of [best]: its strokes, if the scorer's
+     * last read of them put this word first, with its lead over the next word.
+     */
+    private fun keyEvidence(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, k: Int): TapSwipeLearner.SpacelessWord? {
+        val w = best.words[k]
+        if (w.isEmpty()) return null
+        val sp = best.spans[k]
+        val cands = sc.lastWordsFor(sp[0], sp[1]) ?: return null
+        val top = cands.maxByOrNull { it.second } ?: return null
+        if (!top.first.equals(w, ignoreCase = true)) return null
+        val next = cands.filter { !it.first.equals(w, ignoreCase = true) }.maxOfOrNull { it.second }
+        return TapSwipeLearner.spacelessWord(w, sc.strokesOf(sp[0], sp[1]), if (next == null) 99f else top.second - next)
     }
     /** How many groups [latest] read. */
     private var latestGroups = 0
@@ -592,10 +643,13 @@ object TapSwipeSpaceless {
         val line = before.substringAfterLast('\n')
         contextWords = TapSwipeContext.words(line).takeLast(3)
         learnPrev = if (capitalize) null else contextWords.lastOrNull()
-        // The words of the last commit stand now; learned before this stretch's own words.
+        // The words of the last commit stand now; learned before this stretch's own words. Then the
+        // fresh words end: a delete in this stretch is a fix of this stretch.
         dropReopen()
+        org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessClearFresh()
         learnPrev = if (capitalize) null else contextWords.lastOrNull()
         learnPrevAtOpen = learnPrev
+        learnKeys = try { TapSwipeLearner.isEnabled() } catch (e: Exception) { false }
         val gen = ++generation
         worker.execute {
             scorer = null
@@ -742,7 +796,9 @@ object TapSwipeSpaceless {
                 // right the long one, else the next best word.
                 listOf(cur) + pecks.map { it.word } + others.take(2 - pecks.size)
             } else { pecks = emptyList(); joinChoice = null; emptyList() }
-            // Read before the freeze renumbers the groups.
+            // Read before the freeze renumbers the groups and clears the scorer's last reads.
+            val openKeys = if (learnKeys) best.words.indices.filter { best.spans[it][0] >= dropAt }
+                .mapNotNull { keyEvidence(sc, best, it) } else emptyList()
             val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
@@ -752,6 +808,8 @@ object TapSwipeSpaceless {
                 val keep = real.size - window
                 val lastFrozen = real[keep - 1]
                 frozen.addAll(real.take(keep).map { words[it] })
+                // Their strokes leave the scorer now: the key-position evidence is taken first.
+                if (learnKeys) for (k in real.take(keep)) keyEvidence(sc, best, k)?.let { frozenKeys.add(it) }
                 sc.dropLeadingGroups(best.spans[lastFrozen][1])
                 shownKeys = TapSwipeStreamSearch.passedKeys(best, best.spans[lastFrozen][1])
                 words = words.drop(lastFrozen + 1)
@@ -765,6 +823,7 @@ object TapSwipeSpaceless {
             }
             latest = format(words, frozen.isEmpty()).let { if (it.isNotEmpty()) it + suffix else it }
             latestWords = words
+            latestKeys = openKeys
             latestStart = frozen.isEmpty()
             latestGroups = sc.groupCount
             val text = latest
@@ -837,7 +896,8 @@ object TapSwipeSpaceless {
             if (il != null) il.spacelessCommit(fresh, open, false)
             else ime()?.currentInputConnection?.let { it.setComposingText(fresh, 1); it.finishComposingText(); it.setComposingText(open, 1) }
             committedChars += fresh.length
-            learn(fresh)
+            // Learned when the stretch ends, with the rest of its words (see learnFrozen).
+            frozenToLearn.append(fresh)
             remember(open)
             countWpm(committedChars + open.length)
         } else if (gen == generation) show(open)
@@ -878,6 +938,7 @@ object TapSwipeSpaceless {
         // together on the worker.
         var open = ""
         var fresh = ""
+        var openKeys: List<TapSwipeLearner.SpacelessWord> = emptyList()
         // Whoever claims first owns the pending words: the worker task, or the main thread after a
         // timeout. A task that loses does nothing, so a late one cannot take words or set [saved].
         val claim = AtomicBoolean(false)
@@ -888,6 +949,7 @@ object TapSwipeSpaceless {
             saved = if (sc != null && latest.isNotEmpty())
                 Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups) else null
             open = latest
+            openKeys = latestKeys
             fresh = pendingCommit.getAndSet("")
             fresh + latest
         }
@@ -920,9 +982,11 @@ object TapSwipeSpaceless {
         if (logText) Log.d(TAG, "committed (gen $gen): $all")
         val canReopen = open.isNotEmpty() && reopenable && all.endsWith(open)
         // Frozen words cannot come back: learned now. The open words wait (see dropReopen).
+        learnFrozen()
         learn(if (canReopen) all.dropLast(open.length) else all)
+        if (!canReopen && open.isNotEmpty()) learnKeyPositions(openKeys)
         val keep = if (canReopen) Reopen(open, groupCount, nextGroup, prefix, suffix,
-            capitalize, contextWords, stretchT0, learnPrevAtOpen, all.length, open, learnPrev) else null
+            capitalize, contextWords, stretchT0, learnPrevAtOpen, all.length, open, learnPrev, openKeys) else null
         resetStretch()
         reopen = keep
     }
@@ -937,6 +1001,14 @@ object TapSwipeSpaceless {
      * strokes instead of deleting through committed text. Words that froze earlier stay.
      */
     private fun tryReopen(): Boolean {
+        val had = reopen ?: return false
+        val ok = reopenNow()
+        // No reopen: the words stand, and are learned now (a delete into them gives the use back).
+        if (!ok) { reopen = had; dropReopen() }
+        return ok
+    }
+
+    private fun reopenNow(): Boolean {
         val r = reopen ?: return false
         reopen = null
         val ic = ime()?.currentInputConnection ?: return false
@@ -1028,6 +1100,7 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(text, 1); it.finishComposingText() }
         committedChars += text.length
         countWpm(committedChars)
+        learnFrozen()
         learn(text, if (peck) word else null)
         if (logText) Log.d(TAG, "picked $word${if (peck) " (peck)" else ""}: $text")
         resetStretch()
@@ -1035,6 +1108,8 @@ object TapSwipeSpaceless {
     }
 
     private fun resetStretch() {
+        // Frozen words are in the field for good (a cursor move, a restart): they are learned.
+        learnFrozen()
         stripReady = false
         org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessClearSuggestions()
         stretchOpen = false
@@ -1045,7 +1120,7 @@ object TapSwipeSpaceless {
         shown = ""
         generation++
         committedChars = 0
-        worker.execute { scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
+        worker.execute { frozenKeys.clear(); latestKeys = emptyList(); scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

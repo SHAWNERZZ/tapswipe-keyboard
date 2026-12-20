@@ -23,17 +23,6 @@ drop a task. Date each Done entry.
   the main decode first, then add the extra decodes (about 70 ms per
   group shown). Open: butter/bitter, quiet/quite, hand/Hans; 21 of 35
   two-finger misreads lack the wanted word among the candidates.
-- **Bug (reported 2026-11-29): one word pair showed 65535 uses** on the
-  "Learned from your typing" screen; the next highest was 38. 65535 is
-  -1 in the history's 16-bit count, so a "minus one use" most likely ran
-  on a pair already at 0. Suspects: `DictionaryFacilitatorImpl.forgetOneUse`
-  reads counts on the calling thread but the update runs later on the
-  dictionary's write executor, so two forgets in a row can both see 1;
-  or the pair matched by `historyPairCount` (exact case) differs from the
-  one the native update touches. Fix: clamp in the native update or do
-  check-and-update inside one write task; repair counts above, say,
-  10000 when reading. Not started; user moved on to a redesign talk.
-
 - Phone test of the personal bonus: "because" and "another" in real use.
 - Possible: forget or edit a learned word from the "Learned from your
   typing" screen. Needs to go through the running keyboard.
@@ -50,9 +39,16 @@ drop a task. Date each Done entry.
 
 ## Next
 
-- Lab: after the 2026-12-19 review fixes, recording 8 sentence 10.1 reads
-  a trailing stray tap as the word "b" (before: dropped). Score unchanged
-  (959). Cause not found; only the decoder lock changed on the lab path.
+- Phone test of spaceless learning: turn on adaptive geometry, type for a
+  few days, check the key shifts on the geometry page and that accuracy
+  holds. Then tune the pair weight (3) and `SPACELESS_MARGIN` (3) on the
+  phone's history; the lab cannot (its history is simulated).
+
+- Lab noise: recording 8 scores vary by about 2 words between installs
+  of the same build (24, 25 and 26 error marks on 2026-12-19; the
+  trailing "b" in 10.1 comes and goes). Within one install a rerun
+  repeats exactly. Compare totals across installs with that in mind;
+  find the cause (decoder state after install?).
 - Tuned weights come from one typist's recordings. Validate on another
   typist's data before calling them general.
 
@@ -111,6 +107,10 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Spaceless learning: 65535 pair count fixed; a stretch's
+  words learned when it ends; deleted spaceless words give back their
+  use; pair bonus (3); key positions learned from spaceless strokes and
+  used by the scorer (docs/learning-plan.md).
 - 2026-12-19. Red-team review fixes: lab receivers shell-only, typed-text
   logs off by default, recorder marker own-package only, stale/slow strip
   picks, group numbers after a freeze, strip flag race, groups wait for

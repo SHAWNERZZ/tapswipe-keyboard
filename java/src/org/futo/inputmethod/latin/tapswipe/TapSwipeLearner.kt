@@ -75,6 +75,23 @@ object TapSwipeLearner {
     private var lastBatch: LearnedBatch? = null
 
     /**
+     * The last [RECENT_BATCHES] batches, newest last, so a word deleted later can take its samples
+     * back ([onWordForgotten]). Spaceless typing learns a sentence at once, so one is not enough.
+     */
+    private val recent = ArrayDeque<LearnedBatch>()
+    private const val RECENT_BATCHES = 16
+
+    /**
+     * Spaceless: how far the scorer's top word for a word's strokes must lead the next word, in the
+     * scorer's points (the scale of [TapSwipeStreamScorer.EDGE_COST]). The decoder's margin
+     * ([MIN_MARGIN]) is not available there: the scorer reranks the decoder's words.
+     */
+    @JvmField var SPACELESS_MARGIN = 3f
+
+    /** Spaceless: one word and its strokes, as evidence that waits until the word stands. */
+    class SpacelessWord(val word: String, val inputs: List<TapSwipeStrokeAligner.StrokeInput>)
+
+    /**
      * The most recent word learned from, kept so the settings page can replay it.
      *
      * Holds the strokes as separate timed segments rather than one flattened path, because a tap
@@ -183,6 +200,9 @@ object TapSwipeLearner {
         @Volatile @JvmStatic var blockedByField = 0
         @Volatile @JvmStatic var corrected = 0
         @Volatile @JvmStatic var retracted = 0
+        /** Spaceless words: learned from, and skipped (short, Peck, two fingers, unsure). */
+        @Volatile @JvmStatic var spaceless = 0
+        @Volatile @JvmStatic var spacelessSkipped = 0
         @Volatile @JvmStatic var lastRejectedWord = ""
         @Volatile @JvmStatic var lastMarginSeen = 0f
 
@@ -191,7 +211,7 @@ object TapSwipeLearner {
             "accepted=$accepted (samples=$samples)  short=$tooShort  noSwipe=$noSwipe  " +
             "concurrent=$concurrent  mismatch=$wordMismatch  lowMargin=$lowMargin  " +
             "unaligned=$notAligned  implausible=$implausible  noLearnField=$blockedByField\n" +
-            "corrected=$corrected  retracted=$retracted"
+            "corrected=$corrected  retracted=$retracted  spaceless=$spaceless (skipped $spacelessSkipped)"
 
         @JvmStatic
         fun reset() {
@@ -340,6 +360,10 @@ object TapSwipeLearner {
                 layoutKey, a.codePoint, a.dx, a.dy, a.weight * weightScale, now)
         }
         lastBatch = LearnedBatch(layoutKey, word, attributions, weightScale)
+        synchronized(recent) {
+            recent.addLast(lastBatch!!)
+            while (recent.size > RECENT_BATCHES) recent.removeFirst()
+        }
         lastLearned = LastLearned(
             word, attributions, replaySegments(inputs), wasCorrection = weightScale != 1f)
         Counters.samples += attributions.size
@@ -437,6 +461,7 @@ object TapSwipeLearner {
         val batch = lastBatch ?: return
         if (!batch.word.equals(word.trim(), ignoreCase = true)) return
         lastBatch = null
+        synchronized(recent) { recent.remove(batch) }
 
         val now = System.currentTimeMillis()
         for (a in batch.attributions) {
@@ -445,6 +470,69 @@ object TapSwipeLearner {
         }
         Counters.retracted++
         if (DEBUG) Log.d(TAG, "retracted what was learned from '${batch.word}'")
+    }
+
+    /**
+     * A word was deleted and gave its use back (InputLogic.forgetFreshWordsDeleted): the newest
+     * batch learned from it is taken back too.
+     */
+    @JvmStatic
+    fun onWordForgotten(word: String) {
+        val w = word.trim()
+        val batch = synchronized(recent) {
+            val b = recent.lastOrNull { it.word.equals(w, ignoreCase = true) } ?: return
+            recent.remove(b)
+            b
+        }
+        if (lastBatch === batch) lastBatch = null
+        val now = System.currentTimeMillis()
+        for (a in batch.attributions) {
+            TapSwipeTouchModel.retract(batch.layoutKey, a.codePoint, a.dx, a.dy, a.weight * batch.weightScale, now)
+        }
+        Counters.retracted++
+        if (DEBUG) Log.d(TAG, "forgot what was learned from '${batch.word}'")
+    }
+
+    /**
+     * Spaceless, worker thread: the evidence in one word, or null when it cannot teach. The cheap
+     * gates of [onWordFinalized]: 3 letters or more, a swipe among its strokes (a Peck word never
+     * teaches), one finger at a time (two thumbs at once: the decoder orders their letters by
+     * lexicon, not time), and a word the scorer was sure of ([margin] over the next word).
+     */
+    @JvmStatic
+    fun spacelessWord(word: String, strokes: List<TapSwipeStreamScorer.Stroke>, margin: Float): SpacelessWord? {
+        val w = word.trim()
+        val skip = w.length < MIN_WORD_LENGTH || strokes.none { it.swipe } || strokes.any { it.right } ||
+            margin < SPACELESS_MARGIN
+        if (skip) { Counters.spacelessSkipped++; return null }
+        val inputs = strokes.sortedBy { it.seg.t.first() }.map {
+            TapSwipeStrokeAligner.StrokeInput(
+                if (it.swipe) TapSwipeSession.Kind.SWIPE else TapSwipeSession.Kind.TAP,
+                if (it.swipe) 0 else it.code, it.seg.x, it.seg.y, it.seg.t)
+        }
+        if (TapSwipeStrokeAligner.overlapsInTime(inputs)) { Counters.spacelessSkipped++; return null }
+        return SpacelessWord(w, inputs)
+    }
+
+    /**
+     * Spaceless, main thread: records the words the user let stand (TapSwipeSpaceless calls this
+     * when it learns the words themselves). Aligned against the default key centres, with the same
+     * plausibility check as normal swiping.
+     */
+    @JvmStatic
+    fun onSpacelessWords(context: Context, words: List<SpacelessWord>, settingsValues: SettingsValues?) {
+        if (words.isEmpty() || !isEnabled()) return
+        TapSwipeTouchModel.ensureLoaded(context)
+        if (!isAllowedInField(settingsValues)) { Counters.blockedByField++; return }
+        val layoutKey = SwipeDecoderDictionary.currentTouchModelLayoutKey() ?: return
+        val extent = SwipeDecoderDictionary.normalizedKeyHalfExtent() ?: return
+        for (sw in words) {
+            val aligned = TapSwipeStrokeAligner.align(sw.word, sw.inputs) { cp -> SwipeDecoderDictionary.normalizedKeyPosition(cp) }
+            if (aligned.isEmpty()) { Counters.notAligned++; continue }
+            if (!TapSwipeStrokeAligner.isPlausible(aligned, extent[0], extent[1])) { Counters.implausible++; continue }
+            commit(context, layoutKey, sw.word, aligned, weightScale = 1f, inputs = sw.inputs)
+            Counters.spaceless++
+        }
     }
 
     /** Flush on the way out, so a session's last few words are not lost. */

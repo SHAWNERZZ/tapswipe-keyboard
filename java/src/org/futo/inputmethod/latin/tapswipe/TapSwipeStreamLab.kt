@@ -216,6 +216,9 @@ object TapSwipeStreamLab {
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source
         if (!tune.optBoolean("personal", false)) TapSwipePersonal.source = null
+        TapSwipePersonal.PAIR_WEIGHT = tune.optDouble("pairWeight", 3.0).toFloat()
+        SwipeDecoderDictionary.SCORING_LEARNED = tune.optBoolean("scoringLearned", true)
+
         val known = if (oovCost > 0f || compounds) vocabulary(dict.context) else emptySet()
         fun isKnown(w: String) = w.lowercase() in known
         val geometry = SwipeDecoderDictionary.timingGeometry()

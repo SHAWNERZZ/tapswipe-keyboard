@@ -1239,7 +1239,9 @@ public final class InputLogic {
     private void noteFreshWord(final String word, final NgramContext context) {
         final CharSequence prev = context == null ? null : context.getNthPrevWord(1);
         mFreshWords.add(new String[] { word, prev == null ? null : prev.toString() });
-        while (mFreshWords.size() > 4) mFreshWords.remove(0);
+        // 16: spaceless typing learns a whole sentence at once, and a delete back through it should
+        // reach every word. A delete gives back only words at the end of the text, so more is safe.
+        while (mFreshWords.size() > 16) mFreshWords.remove(0);
     }
 
     /** Gives back one use of [word] if it is fresh. */
@@ -1284,6 +1286,8 @@ public final class InputLogic {
             if (start > 0 && Character.isLetterOrDigit(snapshot.charAt(start - 1))) return;
             if (deleted <= snapshot.length() - at) return;
             mDictionaryFacilitator.forgetOneUse(mFreshWords.get(i)[1], word);
+            // Its key-position samples, if it taught any, go too.
+            org.futo.inputmethod.latin.tapswipe.TapSwipeLearner.onWordForgotten(word);
             org.futo.inputmethod.latin.tapswipe.TypingTestEvents.backspaceTier("forget_use", word);
             mFreshWords.remove(i);
             at = start;
@@ -1515,6 +1519,11 @@ public final class InputLogic {
         return (char) c;
     }
 
+    /** Spaceless typing: a new stretch starts, which ends the fresh words, as a letter does. */
+    public void spacelessClearFresh() {
+        mFreshWords.clear();
+    }
+
     public void spacelessBegin() {
         if (mWordComposer.isComposingWord()) {
             commitTyped(Settings.getInstance().getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
@@ -1609,6 +1618,9 @@ public final class InputLogic {
                 final NgramContext ctx = prev == null ? NgramContext.BEGINNING_OF_SENTENCE
                         : new NgramContext(new NgramContext.WordInfo(prev));
                 performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1);
+                // Fresh, as a committed word in normal typing: a delete that reaches it gives the
+                // use back (forgetFreshWordsDeleted).
+                noteFreshWord(w, ctx);
                 prev = w;
             }
         } finally {

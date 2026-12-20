@@ -546,8 +546,36 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
          * started or ended on.
          */
         @JvmStatic
-        fun nearLetters(x: Float, y: Float): Set<Char> {
+        /**
+         * Spaceless scoring: the letters near a point, measured to the key centres the decoder got,
+         * which are the learned ones when adaptive geometry is on. Scoring against the default
+         * centres while the decoder used learned ones, the two disagreed about the same stroke.
+         * The learner keeps measuring against the default centres ([nearLetters],
+         * [normalizedKeyPosition]), or it would chase its own shifts.
+         */
+        fun scoringNearLetters(x: Float, y: Float): Set<Char> = nearLetters(x, y, personal = SCORING_LEARNED)
+
+        /** Lab switch: spaceless scoring with the decoder's key centres (true) or the default ones. */
+        @JvmField var SCORING_LEARNED = true
+
+        /** Spaceless scoring: a key's centre as the decoder got it. See [scoringNearLetters]. */
+        fun scoringKeyPosition(codePoint: Int): FloatArray? {
             val info = appliedLayoutInfo
+            val cx = lastAppliedCx; val cy = lastAppliedCy
+            if (!SCORING_LEARNED || cx == null || cy == null || cx.size != info.xs.size || cy.size != info.ys.size)
+                return normalizedKeyPosition(codePoint)
+            val idx = info.letters.indexOf(Character.toLowerCase(codePoint).toChar())
+            if (idx < 0 || idx >= cx.size) return null
+            return floatArrayOf(cx[idx], cy[idx])
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun nearLetters(x: Float, y: Float, personal: Boolean = false): Set<Char> {
+            val info = appliedLayoutInfo
+            val pcx = if (personal) lastAppliedCx else null
+            val pcy = if (personal) lastAppliedCy else null
+            val own = pcx != null && pcy != null && pcx.size == info.xs.size && pcy.size == info.ys.size
             val half = normalizedKeyHalfExtent() ?: return emptySet()
             val kw = half[0] * 2f
             val kh = half[1] * 2f
@@ -555,7 +583,8 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             var best = Float.MAX_VALUE
             val d = FloatArray(info.letters.length) { i ->
                 if (i >= info.xs.size || i >= info.ys.size) Float.MAX_VALUE
-                else Math.hypot(((info.xs[i] - x) / kw).toDouble(), ((info.ys[i] - y) / kh).toDouble()).toFloat()
+                else Math.hypot((((if (own) pcx!![i] else info.xs[i]) - x) / kw).toDouble(),
+                        (((if (own) pcy!![i] else info.ys[i]) - y) / kh).toDouble()).toFloat()
                     .also { if (it < best) best = it }
             }
             val out = HashSet<Char>()

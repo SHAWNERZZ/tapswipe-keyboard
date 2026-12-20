@@ -10,6 +10,8 @@ class TapSwipePersonalTest {
         TapSwipePersonal.Source {
         override fun wordCount(word: String) = words[word] ?: 0
         override fun pairCount(prev: String, word: String) = pairs[prev to word] ?: 0
+        override fun nextWords(prev: String) =
+            pairs.filterKeys { it.first == prev }.mapKeys { it.key.second.lowercase() }
     }
 
     @After fun clear() { TapSwipePersonal.source = null }
@@ -31,6 +33,19 @@ class TapSwipePersonalTest {
     @Test fun aWordTypedOftenGetsMostOfTheBonus() {
         TapSwipePersonal.source = Counts(mapOf("because" to 9), emptyMap())
         assertTrue(TapSwipePersonal.wordBonus("because") > 0.5f * TapSwipePersonal.WORD_WEIGHT)
+    }
+
+    @Test fun aPairTypedOftenGetsABonusAfterItsWordOnly() {
+        TapSwipePersonal.source = Counts(emptyMap(), mapOf(("see" to "you") to 12))
+        val after = TapSwipePersonal.nextWords("see")
+        assertTrue(TapSwipePersonal.pairBonus(after, "you") > 0.5f * TapSwipePersonal.PAIR_WEIGHT)
+        assertEquals(0f, TapSwipePersonal.pairBonus(after, "your"), 0f)
+        assertEquals(0f, TapSwipePersonal.pairBonus(TapSwipePersonal.nextWords("saw"), "you"), 0f)
+    }
+
+    @Test fun aCapitalizedPrevWordFindsItsPairs() {
+        TapSwipePersonal.source = Counts(emptyMap(), mapOf(("see" to "You") to 5))
+        assertTrue(TapSwipePersonal.pairBonus(TapSwipePersonal.nextWords("See"), "you") > 0f)
     }
 
     @Test fun caseDoesNotHideAWord() {

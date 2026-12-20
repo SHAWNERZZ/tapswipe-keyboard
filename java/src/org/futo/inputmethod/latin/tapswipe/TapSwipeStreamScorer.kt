@@ -47,6 +47,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     private val bounds = arrayListOf(0)
     private val cache = HashMap<String, List<Pair<String, Float>>>()
     private val predictions = HashMap<List<String>, List<SwipeDecoder.Result>>()
+    /** The user's words after each previous word, read once per stretch (TapSwipePersonal.nextWords). */
+    private val nextWords = HashMap<String, Map<String, Int>>()
+    private fun pairBonus(context: List<String>, word: String): Float {
+        if (TapSwipePersonal.PAIR_WEIGHT <= 0f || TapSwipePersonal.source == null) return 0f
+        val prev = context.lastOrNull()?.takeIf { it.isNotEmpty() } ?: return 0f
+        return TapSwipePersonal.pairBonus(nextWords.getOrPut(prev.lowercase()) { TapSwipePersonal.nextWords(prev) }, word)
+    }
     private val known: Set<String> = vocabulary(dict.context)
 
     var decodes = 0
@@ -105,6 +112,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         }
         cache.clear()
         cache.putAll(kept)
+        lastWords.clear()
         stripEnd = if (stripEnd > k) stripEnd - k else -1
         stripFrom -= k
         if (stripEnd < 0 || stripFrom < 0) { stripEnd = -1; stripWord = null }
@@ -118,6 +126,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val n = groupCount
         cache.keys.removeAll { it.substringAfter(':').substringBefore(':').toInt() > n }
         if (stripEnd > n) { stripEnd = -1; stripWord = null }
+        lastWords.keys.removeAll { it.substringAfter(':').toInt() > n }
         return true
     }
 
@@ -144,8 +153,15 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
 
     override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
         val ws = withSuffix(from, to, context, withCompounds(from, to, context, raw(from, to, context)))
-        return if (to == stripEnd) stripped(from, ws) else ws
+        return (if (to == stripEnd) stripped(from, ws) else ws).also { lastWords["$from:$to"] = it }
     }
+
+    /** The last words read for groups [from] until [to], with any context; for the learner's margin. */
+    private val lastWords = HashMap<String, List<Pair<String, Float>>>()
+    fun lastWordsFor(from: Int, to: Int): List<Pair<String, Float>>? = lastWords["$from:$to"]
+
+    /** The strokes of groups [from] until [to], in typing order. */
+    fun strokesOf(from: Int, to: Int): List<Stroke> = ArrayList(strokes.subList(bounds[from], bounds[to]))
 
     /**
      * An s tapped after a word ends it: "cat" then a tap on s reads "cats", "John" then taps on '
@@ -374,7 +390,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 (if (unknown) UNKNOWN_WORD_COST else 0f) - skippedCost(it.word, tapSets) - TAP_SUBST_COST * subst -
                 // After Shift the user asked for a capital: a name is likely, not a cost.
                 (if (proper && shifted) -SHIFT_NAME_BONUS else if (proper && context.isNotEmpty()) PROPER_COST else 0f) +
-                TapSwipePersonal.wordBonus(it.word) - edgeCost(it.word, edges) -
+                TapSwipePersonal.wordBonus(it.word) + pairBonus(context, it.word) - edgeCost(it.word, edges) -
                 minOf(TIMING_CAP, TIMING_WEIGHT * (timing?.get(it.word) ?: 0f)) -
                 (if (apostrophe && !it.word.contains('\'')) APOSTROPHE_COST else 0f) -
                 (if (it.word in sideOnly) SIDE_ONLY_COST else 0f)
@@ -389,8 +405,8 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val sx = st.seg.x; val sy = st.seg.y; val stt = st.seg.t
         if (!st.swipe) TapSwipeTimingOrder.Timing(true, st.code, st.right, stt[0], stt[0])
         else TapSwipeTimingOrder.Timing(false, 0, st.right, stt.first(), stt.last(),
-            startKeys = SwipeDecoderDictionary.nearLetters(sx.first(), sy.first()),
-            endKeys = SwipeDecoderDictionary.nearLetters(sx.last(), sy.last()), xs = sx, ys = sy, ts = stt)
+            startKeys = SwipeDecoderDictionary.scoringNearLetters(sx.first(), sy.first()),
+            endKeys = SwipeDecoderDictionary.scoringNearLetters(sx.last(), sy.last()), xs = sx, ys = sy, ts = stt)
     }
 
     /**
@@ -488,12 +504,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val half = SwipeDecoderDictionary.normalizedKeyHalfExtent() ?: return null
         var miss = 0f
         for (s in part) {
-            val k = SwipeDecoderDictionary.normalizedKeyPosition(s.code) ?: continue
+            val k = SwipeDecoderDictionary.scoringKeyPosition(s.code) ?: continue
             val dx = (s.seg.x[0] - k[0]) / (half[0] * 2f)
             val dy = (s.seg.y[0] - k[1]) / (half[1] * 2f)
             miss += 4f * (dx * dx + dy * dy)
         }
-        return w to LM * LM_WEIGHT * lm + PER_LETTER * w.length - miss + TapSwipePersonal.wordBonus(w)
+        return w to LM * LM_WEIGHT * lm + PER_LETTER * w.length - miss + TapSwipePersonal.wordBonus(w) +
+            pairBonus(context, w)
     }
 
     /**
@@ -522,13 +539,13 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
                 if (a.swipe && b.swipe) {
                     // Two swipes meeting on one key: swipe u to n, then swipe n to t ("funniest").
                     val end = letterAt(a.seg.x.last(), a.seg.y.last())
-                    if (end != null && end in SwipeDecoderDictionary.nearLetters(b.seg.x.first(), b.seg.y.first())) repeats.add(end)
+                    if (end != null && end in SwipeDecoderDictionary.scoringNearLetters(b.seg.x.first(), b.seg.y.first())) repeats.add(end)
                     continue
                 }
                 // A swipe that ends a little off its key (on k for l) still counts: the tap says
                 // which key was meant, and the swipe's end only has to be near it.
-                val ka = if (a.swipe) SwipeDecoderDictionary.nearLetters(a.seg.x.last(), a.seg.y.last()) else setOf(a.letter)
-                val kb = if (b.swipe) SwipeDecoderDictionary.nearLetters(b.seg.x.first(), b.seg.y.first()) else setOf(b.letter)
+                val ka = if (a.swipe) SwipeDecoderDictionary.scoringNearLetters(a.seg.x.last(), a.seg.y.last()) else setOf(a.letter)
+                val kb = if (b.swipe) SwipeDecoderDictionary.scoringNearLetters(b.seg.x.first(), b.seg.y.first()) else setOf(b.letter)
                 val meant = when {
                     !a.swipe && b.swipe -> a.letter.takeIf { it in kb }
                     a.swipe && !b.swipe -> b.letter.takeIf { it in ka }
@@ -567,7 +584,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
      * "plants" from l down to the delete key read "plant's".
      */
     private fun throughApostrophe(part: List<Stroke>): Boolean {
-        val c = SwipeDecoderDictionary.normalizedKeyPosition('\''.code) ?: return false
+        val c = SwipeDecoderDictionary.scoringKeyPosition('\''.code) ?: return false
         val half = SwipeDecoderDictionary.normalizedKeyHalfExtent() ?: return false
         for (st in part) {
             if (!st.swipe) { if (st.letter == '\'') return true; continue }
@@ -606,11 +623,11 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val out = ArrayList<Anchor>()
         for (st in part) {
             if (!st.swipe) {
-                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.nearLetters(st.seg.x[0], st.seg.y[0]) + st.letter, TAP_MISS_COST))
+                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.scoringNearLetters(st.seg.x[0], st.seg.y[0]) + st.letter, TAP_MISS_COST))
             } else if (SWIPE_END_COST > 0f && st.seg.x.isNotEmpty() && part.size > 1 && part.any { !it.swipe }) {
                 val n = st.seg.x.size - 1
-                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.nearLetters(st.seg.x[0], st.seg.y[0]), SWIPE_END_COST))
-                out.add(Anchor(st.seg.t[n], SwipeDecoderDictionary.nearLetters(st.seg.x[n], st.seg.y[n]), SWIPE_END_COST))
+                out.add(Anchor(st.seg.t[0], SwipeDecoderDictionary.scoringNearLetters(st.seg.x[0], st.seg.y[0]), SWIPE_END_COST))
+                out.add(Anchor(st.seg.t[n], SwipeDecoderDictionary.scoringNearLetters(st.seg.x[n], st.seg.y[n]), SWIPE_END_COST))
             }
         }
         out.sortBy { it.t }
@@ -632,7 +649,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         val last = part.maxByOrNull { it.seg.t.last() } ?: return null
         fun keysAt(st: Stroke, end: Boolean): Set<Char> {
             val i = if (end) st.seg.x.size - 1 else 0
-            val near = SwipeDecoderDictionary.nearLetters(st.seg.x[i], st.seg.y[i])
+            val near = SwipeDecoderDictionary.scoringNearLetters(st.seg.x[i], st.seg.y[i])
             return if (st.swipe) near else near + st.letter
         }
         return keysAt(first, false) to keysAt(last, true)

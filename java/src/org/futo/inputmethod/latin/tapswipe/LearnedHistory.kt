@@ -101,8 +101,8 @@ object LearnedHistoryReader {
                 if (p != null && !p.mIsBeginningOfSentence && !p.mIsNotAWord && p.mProbabilityInfo != null) {
                     val next = p.mNgrams.orEmpty()
                         .filter { it.mNgramContext.prevWordCount == 1 && it.mTargetWord?.mProbabilityInfo != null }
-                        .map { it.mTargetWord.mWord to it.mTargetWord.mProbabilityInfo.mCount }
-                    raw.add(Triple(p.mWord, p.mProbabilityInfo.mCount, next))
+                        .map { it.mTargetWord.mWord to unwrap(it.mTargetWord.mProbabilityInfo.mCount) }
+                    raw.add(Triple(p.mWord, unwrap(p.mProbabilityInfo.mCount), next))
                 }
                 token = r.mNextToken
             } while (token != 0 && ++guard < 200_000)
@@ -112,4 +112,8 @@ object LearnedHistoryReader {
             copy.deleteRecursively()
         }
     }
+
+    /** A count that wrapped from 0 to 65535 (a forget on a zero count, fixed 2026-12-19) shows as 0. */
+    private fun unwrap(c: Int): Int =
+        if (c >= org.futo.inputmethod.latin.ExpandableBinaryDictionary.WRAPPED_COUNT) 0 else c
 }

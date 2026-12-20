@@ -125,6 +125,11 @@ def main() -> None:
     ap.add_argument("--compound-bonus-usually", type=float, help="bonus for a usually-joined compound")
     ap.add_argument("--gap-weight-join", type=float, help="weight when the pause argues against an edge")
     ap.add_argument("--gap-curve", type=int, help="0: 2026-12-07 pause curve, 1: refitted 2026-12-12")
+    ap.add_argument("--personal", type=lambda v: v.lower() in ("1", "true", "yes"),
+                    help="use the emulator's learned history (word and pair bonuses); off by default")
+    ap.add_argument("--scoring-learned", type=lambda v: v.lower() in ("1", "true", "yes"),
+                    help="score with the decoder's key centres (default) or the default ones")
+    ap.add_argument("--pair-weight", type=float, help="pair bonus at full count (default 3)")
     ap.add_argument("--tap-down-gaps", type=lambda v: v.lower() in ("1", "true", "yes"),
                     help="pause before a tap from its touch-down (true, default) or its lift (false)")
     ap.add_argument("--timing-cap", type=float)
@@ -185,7 +190,7 @@ def main() -> None:
                               ("unexpectedCost", args.unexpected_cost),
                               ("swipeEndCost", args.swipe_end_cost), ("properCostScorer", args.proper_cost_scorer),
                               ("unknownCost", args.unknown_cost), ("tapRunsApart", args.tap_runs_apart), ("doubleBonus", args.double_bonus), ("apartMax", args.apart_max), ("edgeCost", args.edge_cost),
-                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("gapCurve", args.gap_curve), ("gapWeightJoin", args.gap_weight_join), ("compoundBonus", args.compound_bonus), ("live", args.live), ("stick", args.stick), ("shortRun", args.short_run), ("contextsShort", args.contexts_short), ("stickLast", args.stick_last), ("compoundBonusUsually", args.compound_bonus_usually), ("tapDownGaps", args.tap_down_gaps), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost),
+                              ("timingWeight", args.timing_weight), ("timingCap", args.timing_cap), ("gapWeight", args.gap_weight), ("gapCurve", args.gap_curve), ("gapWeightJoin", args.gap_weight_join), ("compoundBonus", args.compound_bonus), ("live", args.live), ("stick", args.stick), ("shortRun", args.short_run), ("contextsShort", args.contexts_short), ("stickLast", args.stick_last), ("compoundBonusUsually", args.compound_bonus_usually), ("tapDownGaps", args.tap_down_gaps), ("oovLmFloor", args.oov_lm_floor), ("apostropheCost", args.apostrophe_cost), ("personal", args.personal), ("pairWeight", args.pair_weight), ("scoringLearned", args.scoring_learned),
                               ("tapMissCost", args.tap_miss_cost), ("doubleCost", args.double_cost), ("tapTopK", args.tap_top_k)) if v is not None}
     if args.double_apart:
         tune["doubleApart"] = True

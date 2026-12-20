@@ -21,6 +21,9 @@ object TapSwipePersonal {
 
         /** How often [word] was typed right after [prev], 0 when never. */
         fun pairCount(prev: String, word: String): Int
+
+        /** Every word typed right after [prev], lower case, with its count. */
+        fun nextWords(prev: String): Map<String, Int> = emptyMap()
     }
 
     @JvmStatic
@@ -29,6 +32,12 @@ object TapSwipePersonal {
 
     /** Bonus for a whole word at [FULL_COUNT] uses. Tuned 2026-11-14 on "because" and "another". */
     @JvmField var WORD_WEIGHT = 6f
+
+    /**
+     * Bonus for a word pair at [FULL_COUNT] uses: "see you" after "see". Half the word bonus: a pair
+     * is the stronger evidence, but a wrong one learned costs more, and both add up.
+     */
+    @JvmField var PAIR_WEIGHT = 3f
 
     /** Uses at which the bonus is full. */
     @JvmField var FULL_COUNT = 20
@@ -54,6 +63,24 @@ object TapSwipePersonal {
     fun pairCount(prev: String, word: String): Int {
         val s = source ?: return 0
         return try { forms(prev).maxOf { p -> s.pairCount(p, word) } } catch (t: Throwable) { 0 }
+    }
+
+    /** The words typed after [prev] in any of its forms, lower case, with their counts. */
+    @JvmStatic
+    fun nextWords(prev: String): Map<String, Int> {
+        val s = source ?: return emptyMap()
+        return try {
+            val out = HashMap<String, Int>()
+            for (f in forms(prev)) for ((w, c) in s.nextWords(f)) out[w] = maxOf(out[w] ?: 0, c)
+            out
+        } catch (t: Throwable) { emptyMap() }
+    }
+
+    /** Bonus for [word] after a previous word whose [next] words are given (see [nextWords]). */
+    @JvmStatic
+    fun pairBonus(next: Map<String, Int>, word: String): Float {
+        val c = next[word.lowercase()] ?: return 0f
+        return PAIR_WEIGHT * strength(c)
     }
 
     /** Bonus for one word, for choosing among the decoder's candidates. */
