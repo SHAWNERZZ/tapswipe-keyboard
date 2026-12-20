@@ -50,6 +50,12 @@ drop a task. Date each Done entry.
 
 ## Next
 
+- Lab: after the 2026-12-19 review fixes, recording 8 sentence 10.1 reads
+  a trailing stray tap as the word "b" (before: dropped). Score unchanged
+  (959). Cause not found; only the decoder lock changed on the lab path.
+- Tuned weights come from one typist's recordings. Validate on another
+  typist's data before calling them general.
+
 - Spaceless: a swipe that starts squarely on a key could count for more
   than one starting on a neighbour ("six of you" for "six if you",
   2026-12-19 text-chat test). Try a graded start check in the lab.
@@ -105,6 +111,12 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-19. Red-team review fixes: lab receivers shell-only, typed-text
+  logs off by default, recorder marker own-package only, stale/slow strip
+  picks, group numbers after a freeze, strip flag race, groups wait for
+  the decoder, decoder context under the lock, English only, deferred
+  learning of reopenable words, reopen dropped on cursor moves.
+  `spaceless_cases.py` emulator cases (12 pass). Benchmark 959.
 - 2026-12-19. Spaceless: a tapped s or ' s after a word ends that word
   ("cats", "John's"); backspace on a swiped word ending in s first takes
   off just the s. Benchmark unchanged (959 of 1045).

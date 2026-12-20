@@ -20,6 +20,7 @@ import org.futo.ml.inference.SwipeDecoder
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Spaceless typing (experimental, a setting). Type a whole stretch of text with taps and swipes and
@@ -139,8 +140,28 @@ object TapSwipeSpaceless {
      */
     @Volatile private var stripReady = false
 
-    /** Worker thread: the last reading, in the scorer's group numbers. */
-    private var lastRead: TapSwipeStreamSearch.Reading? = null
+    /**
+     * Worker thread: the last word of the last reading, where it starts, and the group count it
+     * was read with, in the scorer's group numbers after any freeze.
+     */
+    private var lastWord = ""
+    private var lastWordFrom = -1
+    private var lastWordGroups = -1
+
+    /** Worker thread: groups typed before the swipe model loaded, added once it has. */
+    private val waiting = ArrayList<List<TapSwipeStreamScorer.Stroke>>()
+
+    /** Worker thread: makes the scorer once the swipe model is loaded, with the groups that waited. */
+    private fun newScorer(): TapSwipeStreamScorer? {
+        val s = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) } ?: return null
+        scorer = s
+        for (g in waiting) s.addGroup(g)
+        waiting.clear()
+        return s
+    }
+
+    /** Main thread: the generation whose choices the strip shows. A pick from an older one is ignored. */
+    private var stripGen = -1
 
     /** Worker thread: the passed words of the last reading, for [TapSwipeStreamSearch.STICK]. */
     private var shownKeys: Set<String> = emptySet()
@@ -168,8 +189,23 @@ object TapSwipeSpaceless {
     /** Main: what a backspace right after a commit restores. */
     private class Reopen(val open: String, val groupCount: Int, val nextGroup: Int, val prefix: String,
                          val suffix: String, val capitalize: Boolean, val context: List<String>,
-                         val t0: Long, val learnPrev: String?)
+                         val t0: Long, val learnPrev: String?,
+                         /** Characters the commit wrote. */ val committed: Int,
+                         /** The open words, learned once a reopen is no longer possible. */ val learnText: String,
+                         /** The word before them, for learning. */ val learnCtx: String?)
     private var reopen: Reopen? = null
+
+    /**
+     * A reopen ends without being used: the user moved on, so the words stand and are learned now.
+     * Learning waits until then: a misread the user fixes with a reopen is never learned.
+     */
+    private fun dropReopen() {
+        val r = reopen ?: return
+        reopen = null
+        if (r.learnText.isEmpty()) return
+        learnPrev = r.learnCtx
+        learn(r.learnText)
+    }
     /** How many groups [latest] read. */
     private var latestGroups = 0
 
@@ -184,15 +220,18 @@ object TapSwipeSpaceless {
     }
 
     @JvmStatic
-    fun onStartInputView(info: EditorInfo?) {
+    fun onStartInputView(info: EditorInfo?, restarting: Boolean = false) {
+        // A restart in the same field (a chat app clears it after a send) drops the open stretch
+        // without writing it: the app has replaced the text, and committing the open words would
+        // put the end of the sent message back. Tried on 2026-12-19 and reverted for that reason.
         resetStretch()
-        reopen = null
+        dropReopen()
         // Part of the TapSwipe input model: off whenever the input model is off.
         val on = try {
             DataStoreHelper.getSetting(TapSwipeSpacelessSetting) &&
                 DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeModeSetting)
         } catch (e: Exception) { false }
-        enabled = on && info != null && plainText(info.inputType)
+        enabled = on && info != null && plainText(info.inputType) && english()
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
         wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 2 }
         editing = false
@@ -203,7 +242,7 @@ object TapSwipeSpaceless {
         reopenable = false
         if (stretchOpen) commitStretch(phantomSpace = false)
         reopenable = true
-        reopen = null
+        dropReopen()
         resetStretch()
     }
 
@@ -228,16 +267,25 @@ object TapSwipeSpaceless {
             if (candidatesStart >= 0) ic?.finishComposingText()
             countWpm(committedChars + shown.length)
             resetStretch()
-            reopen = null
+            dropReopen()
         }
         if (!stretchOpen) {
+            // A reopen is for a backspace right after the commit. A selection, or a cursor that
+            // went back or jumped further than the commit and a space or two, is the user moving
+            // elsewhere: a later backspace there must not reopen text that only looks the same.
+            val r = reopen
+            if (r != null && candidatesStart < 0 && (newSelStart != newSelEnd || newSelStart < oldSelStart ||
+                    newSelStart - oldSelStart > r.committed + 2)) dropReopen()
             // Fixing mode only inside a word: letters on both sides of the cursor. Between words
             // (the user came back to add a thought mid-paragraph) spaceless typing works as usual.
-            val ic = ime()?.currentInputConnection
-            val before = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
-            val after = ic?.getTextAfterCursor(1, 0)?.firstOrNull()
+            // The keyboard's cached text is read first; the field is asked only after a letter.
             fun wordChar(c: Char?) = c != null && (c.isLetterOrDigit() || c == '\'')
-            editing = newSelStart != newSelEnd || (wordChar(before) && wordChar(after))
+            editing = newSelStart != newSelEnd || run {
+                val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+                val before = if (il != null) il.spacelessCharBeforeCursor()
+                    else ime()?.currentInputConnection?.getTextBeforeCursor(1, 0)?.lastOrNull()
+                wordChar(before) && wordChar(ime()?.currentInputConnection?.getTextAfterCursor(1, 0)?.firstOrNull())
+            }
         }
     }
 
@@ -246,6 +294,14 @@ object TapSwipeSpaceless {
     fun onPeckChanged(requested: Boolean) {
         if (enabled && requested && stretchOpen) commitStretch()
     }
+
+    /**
+     * Spaceless typing knows English only: its word list, "i" to "I", the s rule, the compounds,
+     * and letters a to z. Another language types as usual.
+     */
+    private fun english(): Boolean = try {
+        org.futo.inputmethod.latin.RichInputMethodManager.getInstance().currentSubtypeLocale.language == "en"
+    } catch (e: Exception) { false }
 
     private fun plainText(type: Int): Boolean {
         if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
@@ -502,7 +558,13 @@ object TapSwipeSpaceless {
         val gen = ++generation
         val keyboard = kb
         worker.execute {
-            scorer?.addGroup(strokes)
+            val sc = scorer ?: newScorer()
+            if (sc == null) {
+                // The swipe model is still loading: the group waits for it, nothing is lost.
+                waiting.add(strokes)
+                return@execute
+            }
+            sc.addGroup(strokes)
             // A newer group is already queued: skip this read, the next one covers both.
             if (gen == generation) decode(gen, keyboard)
         }
@@ -530,11 +592,15 @@ object TapSwipeSpaceless {
         val line = before.substringAfterLast('\n')
         contextWords = TapSwipeContext.words(line).takeLast(3)
         learnPrev = if (capitalize) null else contextWords.lastOrNull()
+        // The words of the last commit stand now; learned before this stretch's own words.
+        dropReopen()
+        learnPrev = if (capitalize) null else contextWords.lastOrNull()
         learnPrevAtOpen = learnPrev
-        reopen = null
         val gen = ++generation
         worker.execute {
-            scorer = SwipeDecoderDictionary.latest?.get()?.let { TapSwipeStreamScorer(it) }
+            scorer = null
+            waiting.clear()
+            newScorer()
             frozen.clear()
             shownKeys = emptySet()
             emitted = 0
@@ -556,12 +622,11 @@ object TapSwipeSpaceless {
             val kb = imeKeyboard()
             worker.execute {
                 val sc = scorer ?: return@execute
-                val li = lastRead?.words?.indexOfLast { it.isNotEmpty() } ?: -1
-                if (li < 0) return@execute
-                val r = lastRead!!
+                // The flag came from the reading of exactly these groups (see applyReading).
+                if (lastWordGroups != sc.groupCount || lastWordFrom < 0) return@execute
                 sc.stripEnd = sc.groupCount
-                sc.stripFrom = r.spans[li][0]
-                sc.stripWord = sc.stem(r.words[li])
+                sc.stripFrom = lastWordFrom
+                sc.stripWord = sc.stem(lastWord)
                 if (gen == generation) decode(gen, kb)
             }
             return
@@ -576,6 +641,11 @@ object TapSwipeSpaceless {
         }
         val kb = imeKeyboard()
         worker.execute {
+            if (scorer == null) {
+                // Still waiting for the swipe model: the newest waiting group goes.
+                if (waiting.isNotEmpty()) waiting.removeAt(waiting.size - 1)
+                return@execute
+            }
             if (scorer?.popGroup() == true) {
                 if (gen == generation) decode(gen, kb)
             } else {
@@ -600,10 +670,18 @@ object TapSwipeSpaceless {
                 .firstOrNull() ?: return
             // Words the user has now typed past: they keep a bonus for staying as they are.
             shownKeys = TapSwipeStreamSearch.passedKeys(best)
+            // Rolling window: words older than the newest few freeze below, and their groups
+            // leave the scorer. Groups before [dropAt] are those. Everything kept for later
+            // (the last word, Peck and join choices) must not reach into them.
+            val window = wordWindow
+            val real0 = best.words.indices.filter { best.words[it].isNotEmpty() }
+            val dropAt = if (window > 0 && real0.size > window) best.spans[real0[real0.size - window - 1]][1] else 0
             val lastI = best.words.indexOfLast { it.isNotEmpty() }
-            lastRead = best
-            stripReady = lastI >= 0 && best.spans[lastI][1] == sc.groupCount && sc.stripEnd != sc.groupCount &&
+            val strip = lastI >= 0 && best.spans[lastI][1] == sc.groupCount && sc.stripEnd != sc.groupCount &&
                 !sc.isTapGroup(sc.groupCount - 1) && sc.stem(best.words[lastI]) != null
+            lastWord = if (lastI >= 0) best.words[lastI] else ""
+            lastWordFrom = if (lastI >= 0) best.spans[lastI][0] - dropAt else -1
+            lastWordGroups = sc.groupCount - dropAt
             // Shift: a word whose first group was typed after Shift gets a capital (caps lock: all).
             var words = best.words.mapIndexed { k, w -> withCaps(w, sc.groupCaps(best.spans[k][0])) }
             // Choices for the last word: the next best words for its strokes, already scored.
@@ -638,7 +716,9 @@ object TapSwipeSpaceless {
                     }
                     return start
                 }
-                fun peckFrom(start: Int): Peck? {
+                fun peckFrom(start0: Int): Peck? {
+                    // Taps in groups that freeze now are committed words: not part of a choice.
+                    val start = maxOf(start0, dropAt)
                     var k = 0
                     while (k < end - start && sc.isTapGroup(end - 1 - k)) k++
                     if (k == 0) return null
@@ -654,7 +734,7 @@ object TapSwipeSpaceless {
                 val short = peckFrom(tapStart(true))
                 val long = peckFrom(tapStart(false))?.takeIf { short == null || it.taps > short.taps }
                 pecks = listOfNotNull(short, long)
-                joinChoice = joinedLast(sc, best, li, cands)
+                joinChoice = joinedLast(sc, best, li, cands, dropAt)
                 val others = (listOfNotNull(joinChoice) + cands.map { it.first })
                     .filter { o -> !o.equals(cur, ignoreCase = true) && pecks.none { o.equals(it.word, ignoreCase = true) } }
                     .distinctBy { it.lowercase() }
@@ -662,11 +742,12 @@ object TapSwipeSpaceless {
                 // right the long one, else the next best word.
                 listOf(cur) + pecks.map { it.word } + others.take(2 - pecks.size)
             } else { pecks = emptyList(); joinChoice = null; emptyList() }
+            // Read before the freeze renumbers the groups.
+            val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
             val real = words.indices.filter { words[it].isNotEmpty() }
-            val window = wordWindow
             if (window > 0 && real.size > window) {
                 val keep = real.size - window
                 val lastFrozen = real[keep - 1]
@@ -688,14 +769,13 @@ object TapSwipeSpaceless {
             latestGroups = sc.groupCount
             val text = latest
             if (logText) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
-            val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
             val shownChoices = choices.map { withCaps(it, lastCaps) }.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             // Bit i set: choice i is a Peck word.
             val peckMask = pecks.indices.fold(0) { m, i -> m or (1 shl (i + 1)) }
             if (logText) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
                 best.words.indices.joinToString { "'${best.words[it]}'${best.spans[it].toList()}" } +
                 " taps " + (0 until sc.groupCount).joinToString("") { if (sc.isTapGroup(it)) sc.tapLetter(it).toString() else "~" })
-            main.post { applyReading(gen, text, shownChoices, peckMask) }
+            main.post { applyReading(gen, text, shownChoices, peckMask, strip) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
@@ -707,9 +787,11 @@ object TapSwipeSpaceless {
      * down to m takes as long as a pause between words (125 to 175 ms in the user's typing).
      */
     private fun joinedLast(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, li: Int,
-                           lastCands: List<Pair<String, Float>>): String? {
+                           lastCands: List<Pair<String, Float>>, dropAt: Int): String? {
         val words = best.words
         val pi = (li - 1 downTo 0).firstOrNull { words[it].isNotEmpty() } ?: return null
+        // The first word freezes in this reading: it is committed, a join cannot replace it.
+        if (best.spans[pi][0] < dropAt) return null
         val from = best.spans[pi][0]; val mid = best.spans[li][0]; val to = best.spans[li][1]
         // Only neighbours: a dropped stray tap between them is a stroke the join would not explain.
         if (best.spans[pi][1] != mid || to - from > TapSwipeStreamSearch.MAX_UNITS) return null
@@ -740,10 +822,14 @@ object TapSwipeSpaceless {
     }
 
     /** Main thread: commits words that froze, then shows the open words if the reading is current. */
-    private fun applyReading(gen: Int, open: String, choices: List<String>, peckMask: Int) {
+    private fun applyReading(gen: Int, open: String, choices: List<String>, peckMask: Int, strip: Boolean) {
         if (!stretchOpen) return
+        // An older reading (a group was added or removed since) sets nothing: its strip flag and
+        // choices are for strokes that changed.
+        if (gen == generation) stripReady = strip
         if (gen == generation && choices.isNotEmpty()) {
             org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessShowSuggestions(choices, peckMask)
+            stripGen = gen
         }
         val fresh = pendingCommit.getAndSet("")
         if (fresh.isNotEmpty()) {
@@ -791,20 +877,36 @@ object TapSwipeSpaceless {
         // Pending frozen words and the open words come from the same reading, so they are taken
         // together on the worker.
         var open = ""
+        var fresh = ""
+        // Whoever claims first owns the pending words: the worker task, or the main thread after a
+        // timeout. A task that loses does nothing, so a late one cannot take words or set [saved].
+        val claim = AtomicBoolean(false)
+        val task = worker.submit<String?> {
+            val sc = scorer ?: newScorer()
+            if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
+            if (!claim.compareAndSet(false, true)) return@submit null
+            saved = if (sc != null && latest.isNotEmpty())
+                Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups) else null
+            open = latest
+            fresh = pendingCommit.getAndSet("")
+            fresh + latest
+        }
         val all = try {
-            worker.submit<String> {
-                val sc = scorer
-                if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
-                saved = if (sc != null && latest.isNotEmpty())
-                    Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups) else null
-                open = latest
-                pendingCommit.getAndSet("") + latest
-            }.get(3000, TimeUnit.MILLISECONDS)
+            task.get(3000, TimeUnit.MILLISECONDS) ?: shown
         } catch (e: Exception) {
-            // The read did not finish in time: commit what is on screen. Words that froze since
-            // are still part of it, so the pending ones are dropped, or they would appear twice.
-            pendingCommit.set("")
-            shown
+            if (!claim.compareAndSet(false, true)) {
+                // The task claimed just now: its result is moments away.
+                try { task.get(500, TimeUnit.MILLISECONDS) ?: shown } catch (e2: Exception) { shown }
+            } else {
+                // The read did not finish in time: commit what is on screen. Words that froze
+                // since are still part of it, so the pending ones are dropped, or they would
+                // appear twice.
+                // Not reopenable: [saved] does not hold these strokes.
+                pendingCommit.set("")
+                worker.execute { saved = null }
+                open = ""
+                shown
+            }
         }
         val gen = ++generation
         val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
@@ -815,10 +917,12 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(all, 1); it.finishComposingText() }
         committedChars += all.length
         countWpm(committedChars)
-        learn(all)
         if (logText) Log.d(TAG, "committed (gen $gen): $all")
-        val keep = if (open.isNotEmpty() && reopenable) Reopen(open, groupCount, nextGroup, prefix, suffix,
-            capitalize, contextWords, stretchT0, learnPrevAtOpen) else null
+        val canReopen = open.isNotEmpty() && reopenable && all.endsWith(open)
+        // Frozen words cannot come back: learned now. The open words wait (see dropReopen).
+        learn(if (canReopen) all.dropLast(open.length) else all)
+        val keep = if (canReopen) Reopen(open, groupCount, nextGroup, prefix, suffix,
+            capitalize, contextWords, stretchT0, learnPrevAtOpen, all.length, open, learnPrev) else null
         resetStretch()
         reopen = keep
     }
@@ -878,9 +982,14 @@ object TapSwipeSpaceless {
     @JvmStatic
     fun pickSuggestion(word: String, peck: Boolean = false): Boolean {
         if (!stretchOpen) return false
+        // The strip still shows choices for strokes that have changed since (the user started the
+        // next word, or deleted one): the pick would land on another word. It is ignored; the strip
+        // shows the new choices in a moment. True: the stock pick must not run on an open stretch.
+        if (stripGen != generation) return true
         val kb = imeKeyboard()
-        val (pending, words, start) = try {
-            worker.submit<Triple<String, List<String>, Boolean>> {
+        // As in commitStretch: whoever claims first owns the pending words.
+        val claim = AtomicBoolean(false)
+        val task = worker.submit<Triple<String, List<String>, Boolean>?> {
                 val sc = scorer
                 if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
                 var ws: List<String> = latestWords
@@ -898,9 +1007,16 @@ object TapSwipeSpaceless {
                     // The last word stands for the taps; it is replaced below.
                     ws = before.filter { it.isNotEmpty() } + "?"
                 }
+                if (!claim.compareAndSet(false, true)) return@submit null
                 Triple(pendingCommit.getAndSet(""), ws, latestStart)
-            }.get(1500, TimeUnit.MILLISECONDS)
-        } catch (e: Exception) { return false }
+            }
+        val got = try { task.get(1500, TimeUnit.MILLISECONDS) } catch (e: Exception) {
+            if (claim.compareAndSet(false, true)) null
+            else try { task.get(500, TimeUnit.MILLISECONDS) } catch (e2: Exception) { null }
+        }
+        // Too slow: the pick is dropped and the stretch stays open as it was. Returning false would
+        // let the stock pick replace the whole stretch with this one word.
+        val (pending, words, start) = got ?: return true
         val ws = words.toMutableList()
         val li = ws.indexOfLast { it.isNotEmpty() }
         if (li < 0) return false

@@ -958,3 +958,35 @@ as words of their own. And a backspace that removes only an unwanted s.
   the next backspace removes the word. The shown word minus its s keeps first place: without that,
   a near tie won ("car" for "cat").
 - Benchmark: 959 of 1045, the same errors as before.
+
+## 2026-12-19. Red-team review fixes
+
+A review with no context of the fork found the issues below. Each was checked against the code.
+
+- **Lab hooks in published builds.** Releases are debug builds, so `BuildConfig.DEBUG` gated
+  nothing: any app could change the scorer (`SET_SCORER`) and the logs held typed words. Kept:
+  the lab receivers require a sender with `android.permission.DUMP` (the adb shell has it, apps
+  cannot get it); logs with typed text go behind `TapSwipeDebug.logText`, off by default, turned on
+  by the shell-only `SET_LOG`. Rejected: a separate build flag off for published builds. The
+  emulator tools install the same APK the phone gets, so they would lose the hooks.
+- **Recording marker.** The recorder accepts it only from the keyboard's own package.
+- **Stale strip pick.** A pick from a strip shown for older strokes is ignored (the strip updates
+  in a moment). Rejected: clearing the strip at each gesture end; it would blink on every stroke.
+- **Slow pick.** A pick that times out is dropped, not passed to the stock pick (which replaced the
+  whole stretch). A late worker task can no longer take the pending words (a claim flag).
+- **Group numbers after a freeze.** The last word, the strip's Shift capitals, Peck choices and
+  the join choice now use the numbering after the freeze, and never reach into frozen groups.
+- **Strip flag race.** Set only from the current reading.
+- **Decoder not loaded.** Groups wait for it instead of being lost.
+- **Decoder context.** Set inside the same lock as the decode it serves.
+- **Other languages.** Spaceless typing is on only for English subtypes.
+- **Learning.** The open words of a commit are learned once a reopen can no longer happen, so a
+  misread fixed with a reopen is never learned. Frozen words are learned as before.
+- **Reopen after a cursor move.** A selection, a move back, or a jump forward past the commit
+  drops it.
+- Rejected: commit the stretch when the app restarts input (`restarting = true`). Tried: after a
+  chat app clears the field, the commit put the old words back. The stretch is dropped, as before.
+- Not changed: the 3 s wait in commit (under the 5 s ANR limit, and needed to read the last
+  stroke). The tuned weights still come from one typist; noted in TODO.
+- `tools/typing-sim/spaceless_cases.py` replays short cases on the emulator with the text each must
+  leave: the s rule, Shift, a Peck pick, reopen.

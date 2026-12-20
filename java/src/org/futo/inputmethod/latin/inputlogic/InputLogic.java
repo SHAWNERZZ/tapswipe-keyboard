@@ -1507,6 +1507,14 @@ public final class InputLogic {
      * replace it. Spaceless typing writes through {@link #mConnection} from here on, so its writes are
      * expected selection updates, not cursor moves.
      */
+    /** Spaceless typing: the character before the cursor, from the connection's cache. */
+    @androidx.annotation.Nullable
+    public Character spacelessCharBeforeCursor() {
+        final int c = mConnection.getCodePointBeforeCursor();
+        if (c == Constants.NOT_A_CODE || Character.isSupplementaryCodePoint(c)) return null;
+        return (char) c;
+    }
+
     public void spacelessBegin() {
         if (mWordComposer.isComposingWord()) {
             commitTyped(Settings.getInstance().getCurrent(), LastComposedWord.NOT_A_SEPARATOR);

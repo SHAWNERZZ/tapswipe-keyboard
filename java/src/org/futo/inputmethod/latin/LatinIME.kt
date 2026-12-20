@@ -701,7 +701,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         imeManager.onStartInput()
         latinIMELegacy.onStartInputView(info, restarting)
         org.futo.inputmethod.latin.tapswipe.TypingTestRecorder.onStartInputView(this, info)
-        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onStartInputView(info)
+        org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.onStartInputView(info, restarting)
         lifecycleScope.launch { uixManager.showUpdateNoticeIfNeeded() }
         updateColorsIfDynamicChanged()
         uixManager.updateEmojiTranslationsIfNeeded()

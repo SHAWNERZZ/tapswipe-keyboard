@@ -794,8 +794,11 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
     ): List<SwipeDecoder.Result>? {
         val decoder = getOrInitDecoder()
         val weights = appliedTrieWeights
-        decoder.setContext(context)
+        // The context and the decode share the lock: the keyboard's own decode, spaceless typing's
+        // worker and the lab thread share one decoder, and another context set between the two
+        // would score this decode against the wrong words.
         return synchronized(BinaryDictionary.sTrieUsageLock) {
+            decoder.setContext(context)
             if (appliedTries?.isEmpty() != false || weights.isEmpty()) null
             else decoder.recognize(left, right, topK = topK, beamWidth = beam, trieWeights = weights)
         }
@@ -811,8 +814,10 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
     /** Stream lab: the language model's likely next words after [context]. */
     fun labPredict(context: List<String>): List<SwipeDecoder.Result> {
         val decoder = getOrInitDecoder()
-        decoder.setContext(context)
-        return decoder.predictNext(TAPPED_WORD_PREDICTIONS)
+        return synchronized(BinaryDictionary.sTrieUsageLock) {
+            decoder.setContext(context)
+            decoder.predictNext(TAPPED_WORD_PREDICTIONS)
+        }
     }
 
     /** Stream lab: the decoder's language and length weights. */
@@ -964,7 +969,6 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             ?: emptyList()
 
         val decoder = getOrInitDecoder()
-        decoder.setContext(wordsContext)
         appliedTrieWeights = trieWeights
 
         val isMultiSwipe = (left.size + right.size) > 1
@@ -977,6 +981,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         val topK = if(useHighBeam) 4 else 1
 
         val results = synchronized(BinaryDictionary.sTrieUsageLock) {
+            decoder.setContext(wordsContext)
             if(appliedTries?.isEmpty() != false) {
                 Log.e("SwipeDecoderDictionary", "Applied tries are blank! $appliedTries")
                 return null
@@ -1105,7 +1110,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         if (input.isEmpty) return null
 
         val decoder = getOrInitDecoder()
-        decoder.setContext(contextWordsBeforeComposing(ngramContext))
+        val decodeContext = contextWordsBeforeComposing(ngramContext)
         appliedTrieWeights = trieWeights
 
         val isMultiSegment = input.segmentCount > 1
@@ -1126,6 +1131,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         val topK = if (useHighBeam) (if (apostropheVisited) 8 else 4) else 1
 
         val firstResults = synchronized(BinaryDictionary.sTrieUsageLock) {
+            decoder.setContext(decodeContext)
             if (appliedTries?.isEmpty() != false) {
                 Log.e("SwipeDecoderDictionary", "Applied tries are blank! $appliedTries")
                 return null
@@ -1144,8 +1150,8 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         // first word already gets, and use that if it holds an apostrophe reading. Shape alone tells
         // "I'll" from "I'm". Only when the apostrophe was visited, so it costs nothing elsewhere.
         val results = if (apostropheVisited) {
-            decoder.setContext(emptyList())
             val plain = synchronized(BinaryDictionary.sTrieUsageLock) {
+                decoder.setContext(emptyList())
                 if (appliedTries?.isEmpty() != false) null
                 else decoder.recognize(input.left, input.right, topK = topK, beamWidth = beamWidth,
                     trieWeights = trieWeights)
