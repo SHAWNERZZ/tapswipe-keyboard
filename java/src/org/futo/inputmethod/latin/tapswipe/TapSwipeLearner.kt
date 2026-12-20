@@ -345,7 +345,7 @@ object TapSwipeLearner {
         Counters.samples += attributions.size
 
         if (DEBUG) {
-            Log.d(TAG, "learned from '$word'" +
+            if (DEBUG) Log.d(TAG, "learned from '$word'" +
                 (if (weightScale != 1f) " (x$weightScale)" else "") + ": " +
                 attributions.joinToString {
                     "${it.codePoint.toChar()}${if (it.fromTap) "*" else ""}" +
@@ -474,5 +474,5 @@ object TapSwipeLearner {
         }
     }
 
-    private const val DEBUG = true
+    private val DEBUG get() = TapSwipeDebug.logText
 }

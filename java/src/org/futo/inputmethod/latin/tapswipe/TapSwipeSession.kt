@@ -470,4 +470,4 @@ class TapSwipeSession {
     }
 }
 
-private const val DEBUG = true
+private val DEBUG get() = TapSwipeDebug.logText

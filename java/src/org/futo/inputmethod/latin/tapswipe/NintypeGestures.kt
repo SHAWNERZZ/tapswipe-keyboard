@@ -42,7 +42,7 @@ import kotlin.math.abs
  */
 object NintypeGestures {
     const val TAG = "NintypeGestures"
-    private const val DEBUG = true
+    private val DEBUG get() = TapSwipeDebug.logText
 
     /** What a matched stroke means. */
     enum class Shortcut(val codePoint: Int) {

@@ -49,16 +49,14 @@ object TapSwipeStreamLab {
             }
         }
         val peckFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.PECK_TOGGLE")
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(peck, peckFilter, Context.RECEIVER_EXPORTED)
-        else context.registerReceiver(peck, peckFilter)
+        shellOnly(context, peck, peckFilter)
         val win = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
                 TapSwipeSpaceless.wordWindow = intent.getIntExtra("n", 5)
             }
         }
         val winFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_WINDOW")
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(win, winFilter, Context.RECEIVER_EXPORTED)
-        else context.registerReceiver(win, winFilter)
+        shellOnly(context, win, winFilter)
         // Debug: change scorer settings on the running keyboard, for replay comparisons.
         val sc = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
@@ -81,11 +79,25 @@ object TapSwipeStreamLab {
             }
         }
         val scFilter = IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_SCORER")
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(sc, scFilter, Context.RECEIVER_EXPORTED)
-        else context.registerReceiver(sc, scFilter)
+        shellOnly(context, sc, scFilter)
         val filter = IntentFilter(ACTION)
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        else context.registerReceiver(receiver, filter)
+        shellOnly(context, receiver, filter)
+        val log = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                TapSwipeDebug.logText = intent.getBooleanExtra("on", true)
+            }
+        }
+        shellOnly(context, log, IntentFilter("org.futo.inputmethod.latin.tapswipe.SET_LOG"))
+    }
+
+    /**
+     * Registers a lab receiver that only the adb shell can reach: the sender needs
+     * [TapSwipeDebug.SENDER_PERMISSION]. Exported, as the shell is another process.
+     */
+    private fun shellOnly(context: Context, r: BroadcastReceiver, f: IntentFilter) {
+        if (Build.VERSION.SDK_INT >= 33)
+            context.registerReceiver(r, f, TapSwipeDebug.SENDER_PERMISSION, null, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(r, f, TapSwipeDebug.SENDER_PERMISSION, null)
     }
 
     private fun runSafely(c: Context) {

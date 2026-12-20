@@ -22,7 +22,8 @@ import java.util.concurrent.Executors
  *
  * Only while a recording is open **and** the focused field carries the marker
  * `org.futo.inputmethod.latin.tapswipe.Record=<id>` in `EditorInfo.privateImeOptions`. No other field
- * is ever recorded. The typing test screen sets the marker on its own field. The simulator's driver
+ * is ever recorded, and a marker from another app's field is ignored. The typing test screen sets the
+ * marker on its own field. The simulator's driver
  * app sets it on its field, and the keyboard then opens the recording by itself.
  *
  * ## Cost on the touch path
@@ -167,7 +168,10 @@ object TypingTestRecorder {
      */
     @JvmStatic
     fun onStartInputView(context: Context, info: EditorInfo?) {
-        val id = idFrom(info?.privateImeOptions)
+        // Only this keyboard's own screens (the typing test, the simulator's field) may ask to be
+        // recorded. Any app can write privateImeOptions, so a marker from another package is ignored.
+        val own = info?.packageName == context.packageName
+        val id = if (own) idFrom(info?.privateImeOptions) else null
         captureOnly = id != null && info?.privateImeOptions?.contains(CAPTURE_MARKER) == true
         if (id == null) {
             fieldMatches = false

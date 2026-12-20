@@ -614,7 +614,7 @@ object TapSwipeSpaceless {
                 val sp = best.spans[li]
                 val cur = words[li]
                 val cands = sc.words(sp[0], sp[1], ctx)
-                if (BuildConfig_DEBUG) Log.d(TAG, "last word after $ctx: " +
+                if (logText) Log.d(TAG, "last word after $ctx: " +
                     cands.take(5).joinToString { "${it.first} %.1f".format(it.second) })
                 // Peck choices: the taps at the end of the stretch, as typed, a Peck word without
                 // the Peck key ("b", "hmm"). They may end the last word or follow it as taps the
@@ -687,12 +687,12 @@ object TapSwipeSpaceless {
             latestStart = frozen.isEmpty()
             latestGroups = sc.groupCount
             val text = latest
-            if (BuildConfig_DEBUG) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
+            if (logText) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
             val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
             val shownChoices = choices.map { withCaps(it, lastCaps) }.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             // Bit i set: choice i is a Peck word.
             val peckMask = pecks.indices.fold(0) { m, i -> m or (1 shl (i + 1)) }
-            if (BuildConfig_DEBUG) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
+            if (logText) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
                 best.words.indices.joinToString { "'${best.words[it]}'${best.spans[it].toList()}" } +
                 " taps " + (0 until sc.groupCount).joinToString("") { if (sc.isTapGroup(it)) sc.tapLetter(it).toString() else "~" })
             main.post { applyReading(gen, text, shownChoices, peckMask) }
@@ -720,7 +720,7 @@ object TapSwipeSpaceless {
         val a = sc.words(from, mid, ctx).firstOrNull { it.first.equals(words[pi], ignoreCase = true) }?.second ?: return null
         val b = lastCands.firstOrNull { it.first.equals(words[li], ignoreCase = true) }?.second ?: return null
         val split = a + b - TapSwipeStreamSearch.WORD_COST + sc.edgeBonus(mid)
-        if (BuildConfig_DEBUG) Log.d(TAG, "join ${words[pi]} ${words[li]} %.1f vs ${joined.first} %.1f".format(split, joined.second))
+        if (logText) Log.d(TAG, "join ${words[pi]} ${words[li]} %.1f vs ${joined.first} %.1f".format(split, joined.second))
         return joined.first.takeIf { joined.second >= split - JOIN_MARGIN }
     }
 
@@ -816,7 +816,7 @@ object TapSwipeSpaceless {
         committedChars += all.length
         countWpm(committedChars)
         learn(all)
-        Log.d(TAG, "committed (gen $gen): $all")
+        if (logText) Log.d(TAG, "committed (gen $gen): $all")
         val keep = if (open.isNotEmpty() && reopenable) Reopen(open, groupCount, nextGroup, prefix, suffix,
             capitalize, contextWords, stretchT0, learnPrevAtOpen) else null
         resetStretch()
@@ -863,7 +863,7 @@ object TapSwipeSpaceless {
             latest = s.latest; latestWords = s.words; latestStart = s.start; latestGroups = s.groups
             pendingCommit.set("")
         }
-        Log.d(TAG, "reopened (gen $gen): ${r.open}")
+        if (logText) Log.d(TAG, "reopened (gen $gen): ${r.open}")
         return true
     }
 
@@ -913,7 +913,7 @@ object TapSwipeSpaceless {
         committedChars += text.length
         countWpm(committedChars)
         learn(text, if (peck) word else null)
-        Log.d(TAG, "picked $word${if (peck) " (peck)" else ""}: $text")
+        if (logText) Log.d(TAG, "picked $word${if (peck) " (peck)" else ""}: $text")
         resetStretch()
         return true
     }
@@ -942,5 +942,5 @@ object TapSwipeSpaceless {
         lastKeyboard = keyboard?.let { WeakReference(it) }
     }
 
-    private val BuildConfig_DEBUG = org.futo.inputmethod.latin.BuildConfig.DEBUG
+    private val logText get() = TapSwipeDebug.logText
 }
