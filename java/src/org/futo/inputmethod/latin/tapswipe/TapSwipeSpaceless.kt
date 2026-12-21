@@ -591,12 +591,16 @@ object TapSwipeSpaceless {
         // Shift (or caps lock) before this gesture: its word gets a capital, and starts here.
         val element = kb.mId.mElementId
         val caps = when (element) {
-            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED,
-            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCK_SHIFTED -> TapSwipeStreamScorer.CAPS_FIRST
-            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCKED -> TapSwipeStreamScorer.CAPS_ALL
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED -> TapSwipeStreamScorer.CAPS_FIRST
+            // Caps lock. This keyboard shows it as SHIFT_LOCK_SHIFTED (element 4) after a double tap
+            // on Shift, not SHIFT_LOCKED; both are caps lock (the accessibility text says "locked").
+            // Mapped to one capital until 2026-12-21: caps lock typed "Urgent", not "URGENT".
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCKED,
+            org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCK_SHIFTED -> TapSwipeStreamScorer.CAPS_ALL
             else -> 0
         }
         if (caps != 0) for (i in strokes.indices) strokes[i] = strokes[i].withCaps(caps)
+        if (logText) Log.d(TAG, "gesture: keyboard element $element, caps $caps")
         // A one-shot Shift ends with its gesture, as after a typed letter. The automatic Shift of a
         // sentence start ends too: the stretch capitalizes its first word itself.
         if (element == org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED ||
@@ -720,7 +724,7 @@ object TapSwipeSpaceless {
         try {
             if (!DictionaryFacilitatorImpl.prepareSwipeDecoder(kb)) return
             val started = SystemClock.uptimeMillis()
-            val best = TapSwipeStreamSearch.search(sc.groups(), (contextWords + frozen).takeLast(3), sc, shownKeys)
+            val best = TapSwipeStreamSearch.search(sc.groups(), lmContext(contextWords + frozen).takeLast(3), sc, shownKeys)
                 .firstOrNull() ?: return
             // Words the user has now typed past: they keep a bonus for staying as they are.
             shownKeys = TapSwipeStreamSearch.passedKeys(best)
@@ -741,7 +745,7 @@ object TapSwipeSpaceless {
             // Choices for the last word: the next best words for its strokes, already scored.
             val li = words.indexOfLast { it.isNotEmpty() }
             val choices = if (li >= 0) {
-                val ctx = ((contextWords + frozen).takeLast(3) + words.take(li).filter { it.isNotEmpty() })
+                val ctx = (lmContext(contextWords + frozen).takeLast(3) + lmContext(words.take(li).filter { it.isNotEmpty() }))
                     .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
                 val sp = best.spans[li]
                 val cur = words[li]
@@ -854,7 +858,7 @@ object TapSwipeSpaceless {
         val from = best.spans[pi][0]; val mid = best.spans[li][0]; val to = best.spans[li][1]
         // Only neighbours: a dropped stray tap between them is a stroke the join would not explain.
         if (best.spans[pi][1] != mid || to - from > TapSwipeStreamSearch.MAX_UNITS) return null
-        val ctx = ((contextWords + frozen).takeLast(3) + words.take(pi).filter { it.isNotEmpty() })
+        val ctx = (lmContext(contextWords + frozen).takeLast(3) + words.take(pi).filter { it.isNotEmpty() })
             .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
         val joined = sc.words(from, to, ctx).firstOrNull { (w, _) ->
             !w.equals(words[pi], ignoreCase = true) && !w.equals(words[li], ignoreCase = true) } ?: return null
@@ -864,6 +868,14 @@ object TapSwipeSpaceless {
         if (logText) Log.d(TAG, "join ${words[pi]} ${words[li]} %.1f vs ${joined.first} %.1f".format(split, joined.second))
         return joined.first.takeIf { joined.second >= split - JOIN_MARGIN }
     }
+
+    /**
+     * Context for the language model: a word in all capitals (caps lock, "CALL ME") goes in lower
+     * case. The model scores capitals as rare words, so "later" after "CAL ME" scored 6.3 against
+     * 9.8 after "cal me". "I" and names keep their capital.
+     */
+    private fun lmContext(ws: List<String>): List<String> =
+        ws.map { w -> if (w.length > 1 && w.any { it.isLetter() } && w.none { it.isLowerCase() }) w.lowercase() else w }
 
     private fun withCaps(w: String, caps: Int): String = when (caps) {
         TapSwipeStreamScorer.CAPS_ALL -> w.uppercase()
@@ -1073,7 +1085,7 @@ object TapSwipeSpaceless {
                 val pk = if (peck) pecks.firstOrNull { it.word.equals(word, ignoreCase = true) } else null
                 if (pk != null && sc != null && !pk.whole) {
                     val head = sc.groupCount - pk.taps
-                    val ctx = (contextWords + frozen).takeLast(3)
+                    val ctx = lmContext(contextWords + frozen).takeLast(3)
                     val before = if (head > 0) TapSwipeStreamSearch.search(sc.groups().take(head), ctx, sc)
                         .firstOrNull()?.words ?: emptyList() else emptyList()
                     // The last word stands for the taps; it is replaced below.

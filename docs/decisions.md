@@ -1024,3 +1024,15 @@ A review with no context of the fork found the issues below. Each was checked ag
   between installs of the same build (lab noise; see TODO). A lab switch
   (`--scoring-learned false`) confirmed the scorer's centres: in 31465 calls during a run, the
   learned and default near-letter sets never differed.
+
+## 2026-12-21. Caps lock in spaceless typing
+
+The user had to use Peck mode to type in capitals. On the emulator, caps lock typed "This is Urgent
+Now": this keyboard reports caps lock as `ELEMENT_ALPHABET_SHIFT_LOCK_SHIFTED` (element 4), which
+spaceless mapped to one capital. Both lock elements now mean all capitals: "This is URGENT now",
+"SEND IT today", "OK thanks" (tapped). Words in capitals go to the language model in lower case:
+after "CAL ME", "later" scored 6.3 against 9.8 after "cal me".
+
+`spaceless_cases.py` gains Shift and caps lock cases (`^^` caps lock on, `^` off): 18 pass.
+Seen on the way, not about capitals: a swipe cannot pass a key twice, so "call" and "hello" read
+"cal" and "help" at the start of a field (no context). See TODO.

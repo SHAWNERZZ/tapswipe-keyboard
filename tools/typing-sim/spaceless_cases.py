@@ -10,6 +10,8 @@ Each case is a list of steps:
     word      swipe the word (one letter: a tap), 250 ms after the last stroke
     +x        tap x 80 ms after the last stroke; +x@600 waits 600 ms instead
     *word     Shift, then the word
+    ^^        double-tap Shift (caps lock on)
+    ^         tap Shift once (caps lock off)
     <         backspace
     _         space
     !left     tap the strip's left slot (the short Peck choice)
@@ -36,6 +38,12 @@ CASES = [
     ("strip yours", "is this yours <", "Is this your"),
     ("shift name", "i met *paris today", "I met Paris today"),
     ("shift two names", "we saw *mike and *anna", "We saw Mike and Anna"),
+    ("shift mid sentence", "we met *sarah at the park", "We met Sarah at the park"),
+    ("shift then two words", "tell *john and *mary hello", "Tell John and Mary hello"),
+    ("shift first word", "*thanks for that", "Thanks for that"),
+    ("caps lock one word", "this is ^^ urgent ^ now", "This is URGENT now"),
+    ("caps lock two words", "^^ send it ^ today", "SEND IT today"),
+    ("caps lock tapped", "^^ +o +k ^ thanks", "OK thanks"),
     ("peck pick", "plan +b@350 !left", "Plan b"),
     # Space commits; a backspace reopens the words and takes off the space; another removes "cat".
     ("reopen", "the cat _ < <", "The"),
@@ -51,6 +59,8 @@ def main():
     run_id = f"spaceless-cases-{time.strftime('%H%M%S')}"
     sess = Session(dev, run_id, finger.FingerParams())
     L = sess.layout
+    # The keyboard logs its readings only when asked; a failing case is easier to read with them.
+    dev.sh(f"am broadcast -a org.futo.inputmethod.latin.tapswipe.SET_LOG --ez on true -p {PKG}")
     p = finger.FingerParams()
     rng = random.Random(3)
 
@@ -75,7 +85,7 @@ def main():
         time.sleep(1)
         strokes, t = [], 0.0
         for w in steps.split():
-            if w in ("<", "_", "!left") or w.startswith("*"):
+            if w in ("<", "_", "!left", "^^", "^") or w.startswith("*"):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
             if w == "<":
@@ -83,6 +93,12 @@ def main():
                 continue
             if w == "_":
                 play([finger.space_tap(rng, L, p, 0)], 1.5)
+                continue
+            if w == "^":
+                play([key_tap(-1, 0)], 1.0)
+                continue
+            if w == "^^":
+                play([key_tap(-1, 0), key_tap(-1, 120)], 1.0)
                 continue
             if w == "!left":
                 strip_left()
