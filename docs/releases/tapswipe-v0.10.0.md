@@ -140,6 +140,7 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **A strip pick that took too long** could replace the whole sentence with one word.
 - **Strokes typed before the swipe model loaded** were lost.
 - **Caps lock** typed one capital per word.
+- **The long Peck choice lost letters** once the words before it froze ("chorizo" offered "izo").
 - **Two threads could mix their contexts** in the shared swipe decoder.
 - **After a cursor move,** a later backspace could reopen old text that only looked the same.
 

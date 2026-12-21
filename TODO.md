@@ -108,6 +108,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-21: Long Peck choice holds the whole run of taps again ("chorizo", not "izo"). A run of
+  taps at the end of the stretch keeps its words open, up to 32 taps.
+
 - 2026-12-21. Spaceless caps lock types all capitals (element 4 was
   read as one capital); capitals go to the language model in lower case.
   Shift and caps lock cases in `spaceless_cases.py` (18 pass).

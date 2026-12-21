@@ -15,6 +15,7 @@ Each case is a list of steps:
     <         backspace
     _         space
     !left     tap the strip's left slot (the short Peck choice)
+    !right    tap the strip's right slot (the long Peck choice)
 
 Exit status 1 if any case fails.
 """
@@ -44,6 +45,13 @@ CASES = [
     ("caps lock one word", "this is ^^ urgent ^ now", "This is URGENT now"),
     ("caps lock two words", "^^ send it ^ today", "SEND IT today"),
     ("caps lock tapped", "^^ +o +k ^ thanks", "OK thanks"),
+    # Seven taps, no swipe: the long Peck choice must hold all of them, not only those after a
+    # frozen word ("izo", 2026-12-21).
+    ("peck long word", "+c@150 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !right", "Chorizo"),
+    ("peck long after swipe", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !right", "I like chorizo"),
+    # No short choice here ("on" is a word), so the long choice takes the left slot.
+    ("peck 20 letters", " ".join(f"+{c}@150" for c in "internationalization") + " !left",
+     "Internationalization"),
     ("peck pick", "plan +b@350 !left", "Plan b"),
     # Space commits; a backspace reopens the words and takes off the space; another removes "cat".
     ("reopen", "the cat _ < <", "The"),
@@ -85,7 +93,7 @@ def main():
         time.sleep(1)
         strokes, t = [], 0.0
         for w in steps.split():
-            if w in ("<", "_", "!left", "^^", "^") or w.startswith("*"):
+            if w in ("<", "_", "!left", "!right", "^^", "^") or w.startswith("*"):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
             if w == "<":
@@ -99,6 +107,10 @@ def main():
                 continue
             if w == "^^":
                 play([key_tap(-1, 0), key_tap(-1, 120)], 1.0)
+                continue
+            if w == "!right":
+                dev.sh("input tap 824 1575")
+                time.sleep(1.5)
                 continue
             if w == "!left":
                 strip_left()

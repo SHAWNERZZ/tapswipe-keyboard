@@ -1038,3 +1038,21 @@ Seen on the way: "call" and "hello" read "cal" and "help" at the start of a fiel
 problem: the simulator swiped each whole word as one stroke, and its finger passes a key once. The
 user types a double letter as two strokes on one key, which the double-letter rule (2026-12-07)
 handles. Cases in `spaceless_cases.py` avoid one-swipe double letters for that reason.
+
+## 2026-12-21. A run of taps keeps its words open for the long Peck choice
+
+User report: tapping "chorizo" read "or I do", and the strip offered only "izo" and "zo". The Peck
+choices worked on 2026-12-12; the window change of 2026-12-19 (5 words to 2) broke them. The long
+choice looks back to the last swipe, but never into frozen words (a red-team fix: frozen groups have
+left the scorer). With 2 words open, "or" froze after the "i" tap, so the choice started at "i".
+
+- Kept: words inside a run of taps at the end of the stretch do not freeze while the run lasts, up
+  to 32 taps (`PECK_RUN_MAX`). The keyboard and the lab share the rule (`freezeCount`). A swipe ends
+  the run, and the words then freeze as before. Benchmark 959 of 1045, unchanged. Emulator:
+  "chorizo" alone, "I like chorizo" and the 20-letter "internationalization" all come out whole.
+- Rejected: window 5 again. It only moves the limit to 5 tapped words, and the 2-word window is
+  what keeps finished words from changing.
+- Rejected: let the long choice reach into frozen words. Their strokes have left the scorer, so a
+  pick could not take the frozen text back out cleanly.
+- Rejected: a cap of 16. No reason behind it; real words reach 20 letters. Past 32 taps, a sentence
+  tapped with no swipe freezes again, so reads stay cheap.

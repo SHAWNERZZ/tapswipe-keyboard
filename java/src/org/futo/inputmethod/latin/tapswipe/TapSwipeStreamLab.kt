@@ -562,8 +562,8 @@ object TapSwipeStreamLab {
                 .put("words", JSONArray(frozen + words))
                 .put("spans", JSONArray((frozenSpans + spans).map { JSONArray(listOf(it[0], it[1])) })))
             val real = words.indices.filter { words[it].isNotEmpty() }
-            if (window > 0 && real.size > window) {
-                val keep = real.size - window
+            val keep = TapSwipeSpaceless.freezeCount(sc, best, window)
+            if (keep > 0) {
                 val lastFrozen = real[keep - 1]
                 for (k in 0..lastFrozen) if (words[k].isNotEmpty()) { frozen.add(words[k]); frozenSpans.add(spans[k]) }
                 val cut = best.spans[lastFrozen][1]

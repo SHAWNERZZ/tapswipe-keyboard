@@ -733,7 +733,8 @@ object TapSwipeSpaceless {
             // (the last word, Peck and join choices) must not reach into them.
             val window = wordWindow
             val real0 = best.words.indices.filter { best.words[it].isNotEmpty() }
-            val dropAt = if (window > 0 && real0.size > window) best.spans[real0[real0.size - window - 1]][1] else 0
+            val freezeN = freezeCount(sc, best, window)
+            val dropAt = if (freezeN > 0) best.spans[real0[freezeN - 1]][1] else 0
             val lastI = best.words.indexOfLast { it.isNotEmpty() }
             val strip = lastI >= 0 && best.spans[lastI][1] == sc.groupCount && sc.stripEnd != sc.groupCount &&
                 !sc.isTapGroup(sc.groupCount - 1) && sc.stem(best.words[lastI]) != null
@@ -808,8 +809,8 @@ object TapSwipeSpaceless {
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
             val real = words.indices.filter { words[it].isNotEmpty() }
-            if (window > 0 && real.size > window) {
-                val keep = real.size - window
+            if (freezeN > 0) {
+                val keep = freezeN
                 val lastFrozen = real[keep - 1]
                 frozen.addAll(real.take(keep).map { words[it] })
                 // Their strokes leave the scorer now: the key-position evidence is taken first.
@@ -1146,4 +1147,28 @@ object TapSwipeSpaceless {
     }
 
     private val logText get() = TapSwipeDebug.logText
+
+    /**
+     * The longest run of taps kept open for a Peck choice (see [freezeCount]). Covers any real word
+     * ("internationalization" is 20); past it, a sentence tapped with no swipe freezes again.
+     */
+    const val PECK_RUN_MAX = 32
+
+    /**
+     * How many of [best]'s words freeze now: those older than the newest [window] words. Words of
+     * a run of taps at the end of the stretch never freeze while it lasts: the run may be one word
+     * the user is spelling out ("chorizo" read "or I do"), and the long Peck choice offers every tap
+     * back to the last swipe. Without this, the window froze "or" and the choice offered only "izo"
+     * (2026-12-21). The keyboard and the lab's live replay share this rule.
+     */
+    @JvmStatic
+    fun freezeCount(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, window: Int): Int {
+        val real = best.words.indices.filter { best.words[it].isNotEmpty() }
+        var n = if (window > 0 && real.size > window) real.size - window else 0
+        var tapRunFrom = sc.groupCount
+        while (tapRunFrom > 0 && sc.isTapGroup(tapRunFrom - 1)) tapRunFrom--
+        if (sc.groupCount - tapRunFrom in 1..PECK_RUN_MAX)
+            while (n > 0 && best.spans[real[n - 1]][1] > tapRunFrom) n--
+        return n
+    }
 }
