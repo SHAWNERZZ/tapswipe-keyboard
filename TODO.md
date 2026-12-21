@@ -39,11 +39,6 @@ drop a task. Date each Done entry.
 
 ## Next
 
-- Spaceless: double letters at the start of a field. A swipe passes a
-  key once, so "call" reads "cal" and "hello" reads "help" with no words
-  before them (emulator, 2026-12-21). Mid-sentence context usually saves
-  them. Try a bonus for a doubled-letter word whose single-letter form
-  is rarer.
 
 - Phone test of spaceless learning: turn on adaptive geometry, type for a
   few days, check the key shifts on the geometry page and that accuracy

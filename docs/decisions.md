@@ -1034,5 +1034,7 @@ spaceless mapped to one capital. Both lock elements now mean all capitals: "This
 after "CAL ME", "later" scored 6.3 against 9.8 after "cal me".
 
 `spaceless_cases.py` gains Shift and caps lock cases (`^^` caps lock on, `^` off): 18 pass.
-Seen on the way, not about capitals: a swipe cannot pass a key twice, so "call" and "hello" read
-"cal" and "help" at the start of a field (no context). See TODO.
+Seen on the way: "call" and "hello" read "cal" and "help" at the start of a field. Not a keyboard
+problem: the simulator swiped each whole word as one stroke, and its finger passes a key once. The
+user types a double letter as two strokes on one key, which the double-letter rule (2026-12-07)
+handles. Cases in `spaceless_cases.py` avoid one-swipe double letters for that reason.
