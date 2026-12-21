@@ -473,6 +473,13 @@ object TapSwipeLearner {
     }
 
     /**
+     * The words learned so far stand (InputLogic.clearFreshWords): a later delete of the same word
+     * must not take back what this one taught.
+     */
+    @JvmStatic
+    fun onFreshWordsEnded() = synchronized(recent) { recent.clear() }
+
+    /**
      * A word was deleted and gave its use back (InputLogic.forgetFreshWordsDeleted): the newest
      * batch learned from it is taken back too.
      */

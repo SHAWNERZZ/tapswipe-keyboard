@@ -170,7 +170,8 @@ internal data class SavedKeyboardState(
 class KeyboardState(private val switchActions: SwitchActions) {
     companion object {
         private const val TAG = "KeyboardState"
-        private val DEBUG_EVENT = BuildConfig.DEBUG
+        // Logs every key pressed, password fields included: only when asked.
+        private val DEBUG_EVENT get() = org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText
         private const val DEBUG_INTERNAL_ACTION = false
 
         @JvmStatic

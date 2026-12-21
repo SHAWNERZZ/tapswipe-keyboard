@@ -79,6 +79,19 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     /** The tapped letter of group [g], which must be one tap ([isTapGroup]). */
     fun tapLetter(g: Int): Char = strokes[bounds[g]].letter
 
+    /** Taps that left with [dropLeadingGroups] and directly precede the first group. */
+    private var tapsDropped = 0
+
+    /** The taps at the end of the stretch, back to the last swipe or the first open group. */
+    fun openTapRun(): Int {
+        var n = 0
+        while (n < groupCount && isTapGroup(groupCount - 1 - n)) n++
+        return n
+    }
+
+    /** The same run, with the taps of it that have already left the scorer. */
+    fun tapRun(): Int = openTapRun().let { if (it == groupCount) it + tapsDropped else it }
+
     /** Adds one finished group of strokes. */
     fun addGroup(group: List<Stroke>) {
         if (group.isEmpty()) return
@@ -94,6 +107,9 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
     fun dropLeadingGroups(n: Int) {
         val k = minOf(n, groupCount)
         if (k <= 0) return
+        var t = 0
+        while (t < k && isTapGroup(k - 1 - t)) t++
+        tapsDropped = if (t == k) tapsDropped + t else t
         val cut = bounds[k]
         repeat(cut) { strokes.removeAt(0) }
         val rest = bounds.drop(k).map { it - cut }

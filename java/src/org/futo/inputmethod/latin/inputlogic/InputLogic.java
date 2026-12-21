@@ -118,7 +118,6 @@ public final class InputLogic {
     private static final boolean COMPOSITION_TEXT_AFTER = false;
 
     private static final String TAG = InputLogic.class.getSimpleName();
-    private static final boolean DEBUG_TAPSWIPE = true;
 
     private final IMEHelper mImeHelper;
     private final GeneralIME mIme;
@@ -235,7 +234,7 @@ public final class InputLogic {
 
         mTapSwipeSession.latchMode(TapSwipeMode.PECK);
         refreshTapSwipePeckIndicator();
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe latched PECK (idle " + TAPSWIPE_PECK_IDLE_MS + "ms after a lone tap)");
         }
     }
@@ -333,7 +332,7 @@ public final class InputLogic {
 
     /** A swipe means this is not someone who only taps. Drops legacy-tap mode immediately. */
     private void clearLegacyTapRun() {
-        if (mTapSwipeFastTapRun != 0 && DEBUG_TAPSWIPE) {
+        if (mTapSwipeFastTapRun != 0 && org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe legacy run cleared by swipe (was " + mTapSwipeFastTapRun + ")");
         }
         mTapSwipeFastTapRun = 0;
@@ -391,7 +390,7 @@ public final class InputLogic {
         final int gap = mTapSwipeSession.medianTapGapMs();
         if (gap >= 0 && gap >= tapSwipePeckCadenceMs()) {
             mTapSwipeSession.latchMode(TapSwipeMode.PECK);
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.d(TAG, "tapswipe latched PECK (medianGap=" + gap + "ms threshold="
                         + tapSwipePeckCadenceMs() + "ms size=" + mWordComposer.size() + ")");
             }
@@ -580,7 +579,7 @@ public final class InputLogic {
         TapSwipeLearner.onWordRejected(record.committedWord);
 
         if (backspaceTapMode() != BackspaceTap.LAST_GESTURE) {
-            if (DEBUG_TAPSWIPE) Log.d(TAG, "tapswipe grace reopen: disabled by setting");
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "tapswipe grace reopen: disabled by setting");
             return false;
         }
 
@@ -590,14 +589,14 @@ public final class InputLogic {
         // any safety those checks do not already provide.
         final int expectedSelStart = record.selStartAfterWord + record.separator.length();
         if (mConnection.getExpectedSelectionStart() != expectedSelStart) {
-            if (DEBUG_TAPSWIPE) Log.d(TAG, "tapswipe grace reopen: cursor moved");
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "tapswipe grace reopen: cursor moved");
             return false;
         }
 
         final int span = record.committedWord.length() + record.separator.length();
         final CharSequence before = mConnection.getTextBeforeCursor(span, 0);
         if (before == null || !TextUtils.equals(before, record.committedWord + record.separator)) {
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.d(TAG, "tapswipe grace reopen: text no longer matches, found '" + before + "'");
             }
             return false;
@@ -623,7 +622,7 @@ public final class InputLogic {
         mTapSwipeSession.noteComposingWrite(
                 record.committedWord, mConnection.getExpectedSelectionStart());
 
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe grace reopen: '" + record.committedWord + "' ("
                     + record.strokes.size() + " stroke(s) restored)");
         }
@@ -706,7 +705,7 @@ public final class InputLogic {
             mConnection.commitText("", 1);
             resetTapSwipeSession("stroke undo emptied the word");
             inputTransaction.setRequiresUpdateSuggestions();
-            if (DEBUG_TAPSWIPE) Log.d(TAG, "tapswipe stroke undo -> word cleared");
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "tapswipe stroke undo -> word cleared");
             return true;
         }
 
@@ -722,7 +721,7 @@ public final class InputLogic {
             if (!mWordComposer.isBatchMode()) {
                 mWordComposer.setBatchInputWord(mWordComposer.getTypedWord());
             }
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.d(TAG, "tapswipe stroke undo -> re-decoding "
                         + mTapSwipeSession.getStrokes().size() + " stroke(s)");
             }
@@ -756,7 +755,7 @@ public final class InputLogic {
             mTapSwipeSession.noteComposingWrite(
                     literal, mConnection.getExpectedSelectionStart());
             inputTransaction.setRequiresUpdateSuggestions();
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.d(TAG, "tapswipe stroke undo -> swipe removed, back to literal '" + literal
                         + "' (" + mTapSwipeSession.getStrokes().size() + " tap(s) left)");
             }
@@ -781,7 +780,7 @@ public final class InputLogic {
             setComposingTextInternal(getTextWithUnderline(remaining), 1);
             mTapSwipeSession.noteComposingWrite(
                     remaining, mConnection.getExpectedSelectionStart());
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.d(TAG, "tapswipe stroke undo -> literal '" + remaining + "', "
                         + mTapSwipeSession.getStrokes().size() + " stroke(s) left");
             }
@@ -828,7 +827,7 @@ public final class InputLogic {
         mConnection.deleteTextBeforeCursor(lengthToDelete);
         StatsUtils.onBackspaceWordDelete(lengthToDelete);
         inputTransaction.setRequiresUpdateSuggestions();
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe whole-word backspace removed '" + removed + "' ("
                     + lengthToDelete + " chars)");
         }
@@ -1059,7 +1058,7 @@ public final class InputLogic {
             // which view is currently attached.
             view = KeyboardSwitcher.getInstance().getMainKeyboardView();
         }
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe mode -> " + wanted
                     + " (composingSize=" + mWordComposer.size()
                     + " hasSwipe=" + mTapSwipeSession.getHasSwipe()
@@ -1123,7 +1122,7 @@ public final class InputLogic {
         clearLegacyTapRun();
         cancelTapSwipePeckIdleCheck();
         refreshTapSwipePeckIndicator();
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe absorbed " + added + " segment(s); session now "
                     + session.getStrokes().size() + " stroke(s)");
         }
@@ -1235,6 +1234,12 @@ public final class InputLogic {
      * punctuation. Asked 2026-11-15.
      */
     private final ArrayList<String[]> mFreshWords = new ArrayList<>();
+
+    /** The words before stand: a delete no longer takes back what they taught. */
+    private void clearFreshWords() {
+        mFreshWords.clear();
+        org.futo.inputmethod.latin.tapswipe.TapSwipeLearner.onFreshWordsEnded();
+    }
 
     private void noteFreshWord(final String word, final NgramContext context) {
         final CharSequence prev = context == null ? null : context.getNthPrevWord(1);
@@ -1521,7 +1526,7 @@ public final class InputLogic {
 
     /** Spaceless typing: a new stretch starts, which ends the fresh words, as a letter does. */
     public void spacelessClearFresh() {
-        mFreshWords.clear();
+        clearFreshWords();
     }
 
     public void spacelessBegin() {
@@ -1577,6 +1582,11 @@ public final class InputLogic {
      * word typed normally (a peck word) came out capitalized.
      */
     private void spacelessUpdateShift() {
+        // A Shift the user just pressed is for the next word. A late reading of the word before must
+        // not cancel it; the gesture that uses it ends it (TapSwipeSpaceless.endGesture).
+        final org.futo.inputmethod.keyboard.Keyboard kb = mImeHelper.getKeyboardSwitcher().getKeyboard();
+        if (kb != null && kb.mId.mElementId
+                == org.futo.inputmethod.keyboard.KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED) return;
         mImeHelper.getKeyboardSwitcher().requestUpdatingShiftState(
                 getCurrentAutoCapsState(Settings.getInstance().getCurrent()));
     }
@@ -1617,10 +1627,10 @@ public final class InputLogic {
                 if (w.isEmpty()) continue;
                 final NgramContext ctx = prev == null ? NgramContext.BEGINNING_OF_SENTENCE
                         : new NgramContext(new NgramContext.WordInfo(prev));
-                performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1);
                 // Fresh, as a committed word in normal typing: a delete that reaches it gives the
-                // use back (forgetFreshWordsDeleted).
-                noteFreshWord(w, ctx);
+                // use back (forgetFreshWordsDeleted). Only if it was learned: in an incognito field
+                // a delete would take away a use from somewhere else.
+                if (performAdditionToUserHistoryDictionary(settingsValues, w, ctx, 1)) noteFreshWord(w, ctx);
                 prev = w;
             }
         } finally {
@@ -1711,7 +1721,7 @@ public final class InputLogic {
      * @param settingsValues the current settings values
      */
     public void startInput(final String combiningSpec, final SettingsValues settingsValues) {
-        mFreshWords.clear();
+        clearFreshWords();
         // Speed is per text field: a fresh field is a fresh measurement.
         WpmTracker.reset();
         mEnteredText = null;
@@ -1939,7 +1949,9 @@ public final class InputLogic {
         final Event event = Event.createSuggestionPickedEvent(suggestionInfo);
         // Spaceless typing: a choice for its last open word replaces only that word.
         if (mSpacelessSuggestions != null && mSpacelessSuggestions.contains(suggestion)) {
-            mSpacelessSuggestions = null;
+            // The list stays until spaceless typing clears it: after a pick it ignored (the strokes
+            // changed), a second tap must reach it too, not the stock pick, which would replace
+            // every open word.
             if (org.futo.inputmethod.latin.tapswipe.TapSwipeSpaceless.pickSuggestion(suggestion,
                     suggestionInfo.mTapSwipePeck)) {
                 final InputTransaction t = new InputTransaction(settingsValues,
@@ -2290,7 +2302,7 @@ public final class InputLogic {
     public void onStartBatchInput(final SettingsValues settingsValues,
             final KeyboardSwitcher keyboardSwitcher) {
         mAlternativeOffer = null;
-        mFreshWords.clear();
+        clearFreshWords();
         mWordBeingCorrectedByCursor = null;
         mInputLogicHandler.onStartBatchInput();
 
@@ -2695,7 +2707,7 @@ public final class InputLogic {
         final int codePoint = event.mCodePoint;
         // A letter starts the next word: the words before it are no longer fresh. Spaces and
         // punctuation keep them fresh.
-        if (Character.isLetterOrDigit(codePoint)) mFreshWords.clear();
+        if (Character.isLetterOrDigit(codePoint)) clearFreshWords();
         // TODO: refactor this method to stop flipping isComposingWord around all the time, and
         // make it shorter (possibly cut into several pieces). Also factor
         // handleNonSpecialCharacterEvent which has the same name as other handle* methods but is
@@ -2794,7 +2806,7 @@ public final class InputLogic {
                         mWordComposer.getTypedWord(), mConnection.getExpectedSelectionStart());
                 scheduleTapSwipePeckIdleCheck();
 
-                if (DEBUG_TAPSWIPE) {
+                if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                     Log.d(TAG, "tapswipe TAP cp=" + (char) codePoint
                             + " typedWord='" + mWordComposer.getTypedWord() + "'"
                             + " hasSwipe=" + mTapSwipeSession.getHasSwipe()
@@ -2877,7 +2889,7 @@ public final class InputLogic {
                 org.futo.inputmethod.latin.tapswipe.TypingTestEvents.finalize(codePoint, commitVerbatim, mWordComposer.getTypedWord(),
                         acInfo == null ? null : acInfo.mWord, String.valueOf(tapSwipeMode()));
             }
-            if (DEBUG_TAPSWIPE) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 final SuggestedWordInfo ac = mWordComposer.getAutoCorrectionOrNull();
                 Log.d(TAG, "tapswipe COMMIT verbatim=" + commitVerbatim
                         + " hasSwipe=" + mTapSwipeSession.getHasSwipe()
@@ -4412,7 +4424,7 @@ public final class InputLogic {
         // actually wired into the apply path.
         if (isTapSwipeMode()) {
             if (!mTapSwipeSession.isOpen()) {
-                if (DEBUG_TAPSWIPE) {
+                if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                     Log.d(TAG, "tapswipe TAIL dropped (session closed) text='" + batchInputText + "'");
                 }
                 return;
@@ -4422,7 +4434,7 @@ public final class InputLogic {
                     && !mTapSwipeSession.isCurrent(((TapSwipeDecodeInput) in).generation)) {
                 org.futo.inputmethod.latin.tapswipe.TypingTestEvents.decodeStale(batchInputText,
                         ((TapSwipeDecodeInput) in).generation, mTapSwipeSession.getGeneration());
-                if (DEBUG_TAPSWIPE) {
+                if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                     Log.d(TAG, "tapswipe TAIL dropped (stale gen "
                             + ((TapSwipeDecodeInput) in).generation + " vs "
                             + mTapSwipeSession.getGeneration() + ") text='" + batchInputText + "'");
@@ -4468,7 +4480,7 @@ public final class InputLogic {
         // Nothing was decoded, so there is nothing to write.
         if (!hasDecodedText) return;
 
-        if (DEBUG_TAPSWIPE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.d(TAG, "tapswipe TAIL applied text='" + batchInputText + "'"
                     + " continuation=" + tapSwipeContinuation
                     + " wasShiftedNoLock=" + mWordComposer.wasShiftedNoLock()
@@ -4590,7 +4602,7 @@ public final class InputLogic {
     private void commitChosenWord(final SettingsValues settingsValues, final String chosenWord,
             final int commitType, final String separatorString, final int importance) {
         long startTimeMillis = 0;
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             startTimeMillis = System.currentTimeMillis();
             Log.d(TAG, "commitChosenWord() : [" + chosenWord + "]");
         }
@@ -4610,7 +4622,7 @@ public final class InputLogic {
         // b/21926256
         //      SuggestionSpanUtils.getTextWithSuggestionSpan(mLatinIME, chosenWord,
         //                suggestedWords, locale);
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "SuggestionSpanUtils.getTextWithSuggestionSpan()");
@@ -4621,7 +4633,7 @@ public final class InputLogic {
         // previous word.
         final NgramContext ngramContext = mConnection.getNgramContextFromNthPreviousWord(
                 settingsValues.mSpacingAndPunctuations, mWordComposer.isComposingWord() ? 2 : 1);
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "Connection.getNgramContextFromNthPreviousWord()");
@@ -4629,7 +4641,7 @@ public final class InputLogic {
             startTimeMillis = System.currentTimeMillis();
         }
         mConnection.commitText(chosenWordWithSuggestions, 1);
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "Connection.commitText");
@@ -4640,7 +4652,7 @@ public final class InputLogic {
         if (performAdditionToUserHistoryDictionary(settingsValues, chosenWord, ngramContext, importance)) {
             noteFreshWord(chosenWord, ngramContext);
         }
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "performAdditionToUserHistoryDictionary()");
@@ -4652,7 +4664,7 @@ public final class InputLogic {
         // strings.
         mLastComposedWord = mWordComposer.commitWord(commitType,
                 chosenWordWithSuggestions, separatorString, ngramContext);
-        if (DebugFlags.DEBUG_ENABLED) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "
                     + "WordComposer.commitWord()");

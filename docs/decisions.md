@@ -1056,3 +1056,34 @@ left the scorer). With 2 words open, "or" froze after the "i" tap, so the choice
   pick could not take the frozen text back out cleanly.
 - Rejected: a cap of 16. No reason behind it; real words reach 20 letters. Past 32 taps, a sentence
   tapped with no swipe freezes again, so reads stay cheap.
+
+## 2026-12-21. Second outside review: 12 findings fixed
+
+A fresh reviewer read the code since v0.9.0. All 12 findings held up in the code. What changed:
+
+- **Learning.** The words open at a commit wait for a possible reopen. The next key now learns them;
+  it used to discard them, so most sentences lost their last two words. After a reopen, the first
+  word is learned after the last final word, not after the word before the stretch. Key evidence of
+  words that froze just before the commit is kept. A word is fresh (a delete gives its use back)
+  only if it was really learned, so an incognito field cannot unlearn anything.
+- **Key positions and deletes.** The batches a delete can take back end with the fresh words.
+  Rejected: storing the batch in each fresh word. Learning a word and its batch happen in two calls,
+  and only the same word twice in one sentence, once by Peck, still picks the wrong batch.
+- **Peck choices.** Each tapped letter keeps its own Shift, the words before keep theirs, and a
+  joined word takes the Shift of its first half. The long choice ends at 32 taps (`PECK_RUN_MAX`);
+  the scorer counts taps that already left it, so the run cannot look short again after a freeze.
+  Rejected: 20 letters, the reviewer's number. The user prefers 32.
+- **Strip.** After an ignored pick, a second tap still goes to spaceless typing. A reading with no
+  open word clears the strip.
+- **Shift.** A reading does not touch the shift state while a manual Shift is on. Rejected: reading
+  Shift at touch-down. The late reading would still switch the keyboard back on screen.
+- **Backspace.** With only final words left, it is an ordinary backspace at once. Held after a
+  commit, it repeats; the words are learned first, so each word the delete reaches gives its use back.
+- **Logs.** Every log line with typed text, FUTO's included (text writes, key presses, autocorrect, spell checker),
+  now needs `TapSwipeDebug.logText`. Published builds are debug builds, so `BuildConfig.DEBUG` is on
+  for users. The decoder's 5-minute switch in the developer settings still works. Rejected: a release
+  build. It needs the signing key, which is not on the build server, and would not update installed
+  copies signed with the debug key.
+
+Tests: new cases in `spaceless_cases.py`, run on the old build first to check that they catch the
+bugs. A name hides a lost Shift ("Sarah"), because the decoder capitalizes names; the case uses "house".

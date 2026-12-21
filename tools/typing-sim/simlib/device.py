@@ -81,9 +81,9 @@ class Device:
         self.set_ime()
         return done
 
-    def start_target(self, run_id: str) -> None:
+    def start_target(self, run_id: str, nolearn: bool = False) -> None:
         # A fresh activity per run, so each run gets its own recording. The keyboard process stays.
-        self.sh(f"am start -W --activity-clear-task -n {TARGET} --es id {run_id}")
+        self.sh(f"am start -W --activity-clear-task -n {TARGET} --es id {run_id}" + (" --ez nolearn true" if nolearn else ""))
 
     def set_field_text(self, run_id: str, text: str) -> None:
         """Replaces the test field's text, keeping the activity, its recording, and the keyboard."""

@@ -41,20 +41,21 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 
 - **Words kept open** (setting, default 2). Only the newest words can change as you type. Older
   words are final: a late stroke cannot change them, and a long sentence costs no more to read than
-  a short one. 0 keeps the whole sentence open.
+  a short one. 0 keeps the whole sentence open. While you tap with no swipe, the tapped words stay
+  open too, up to 32 taps, because they may be one word you are spelling out.
 - **Finished words resist the next stroke.** A word you have typed past keeps a bonus for staying as
   it is. In the developer's recordings, words that changed after being typed past fell by half.
 - **The end check.** A word must start and end near the keys its strokes start and end on.
 
 ### The suggestion strip
 
-- **Choices for the last word.** The middle slot shows the reading, the sides the next best words
-  for the same strokes. A pick replaces only that word.
+- **Choices for the last word.** The middle slot shows the reading. The sides show Peck choices when
+  the stretch ends in taps, else the next best words for the same strokes. A pick replaces only that word.
 - **Join choice.** When the last two words also read as one ("any more" / "anymore"), the strip
   offers the joined word. A pick replaces both.
 - **Peck choices.** Taps at the end of the stretch, exactly as typed, with the Peck crosshair: a
-  short one (the last tapped word) and a long one (every tap back to the last swipe). Swipe "plan",
-  tap "b", pick "b": "Plan b". A Peck pick is learned, so you can swipe it later.
+  short one (the last tapped word) and a long one (every tap back to the last swipe, up to 32).
+  Swipe "plan", tap "b", pick "b": "Plan b". Each letter keeps its own Shift. A Peck pick is learned, so you can swipe it later.
 
 ### Capitals
 
@@ -109,8 +110,8 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **A deleted word gives back its use.** Delete a word right after you typed it, before the next
   word, and one use of it and of its pair comes out of the learned history. In spaceless typing this
   covers the whole sentence just committed. Never below zero.
-- **Learning waits until a word stands.** Spaceless typing learns a sentence's words when the
-  sentence ends. Words you fix with a reopen are never learned.
+- **Learning waits until a word stands.** Spaceless typing learns the open words when you go
+  on typing after them. Words you fix with a reopen are never learned.
 - **Key positions from spaceless typing.** With **Adaptive key geometry** on, words typed spaceless
   teach where your fingers land, as normal swiping does. Only words the keyboard was sure of, typed
   one finger at a time, with a swipe in them. A deleted word takes its samples back. Spaceless
@@ -140,6 +141,9 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **A strip pick that took too long** could replace the whole sentence with one word.
 - **Strokes typed before the swipe model loaded** were lost.
 - **Caps lock** typed one capital per word.
+- **Shift right after a swipe** could be cancelled by the late reading of the word before.
+- **A second tap on the suggestion strip** could replace all the open words with an old choice.
+- **Deleting in an incognito field** could take a use away from a word learned elsewhere.
 - **The long Peck choice lost letters** once the words before it froze ("chorizo" offered "izo").
 - **Two threads could mix their contexts** in the shared swipe decoder.
 - **After a cursor move,** a later backspace could reopen old text that only looked the same.
@@ -148,8 +152,10 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 
 - **Test hooks are closed to other apps.** The developer tools that change scorer settings from a
   computer now answer only the adb shell. Before, any app on the phone could change them.
-- **No typed text in the system log.** Readings and committed words are logged only when a
-  developer turns logging on over adb. Off by default.
+- **Typed text is kept out of the system log.** Earlier TapSwipe builds are debug builds, and they
+  logged typed words and each key pressed. Other apps cannot read that log, but adb and bug reports
+  can. These lines are now off unless a developer turns them on (over adb, or for the swipe decoder
+  with the 5-minute switch in the developer settings).
 - **Recording only from TapSwipe's own screens.** The typing test and stream test recorder ignores
   a recording request from any other app's text field.
 
@@ -160,8 +166,9 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **Stream lab** (`tools/typing-sim/stream_lab.py`): replays recordings through the keyboard's own
   scorer on an emulator, group by group as the keyboard reads (`--live`). `lab_all.sh` scores all
   recordings: 959 of 1045 first-try words (91.8%) over 9 recordings.
-- **`spaceless_cases.py`:** 18 emulator cases with the text each must leave (the s rule, Shift,
-  caps lock, a Peck pick, reopen).
+- **`spaceless_cases.py`:** 32 emulator cases with the text each must leave (the s rule, Shift,
+  caps lock, Peck picks, reopen, learning and forgetting).
+- **`log_privacy.py`:** types with logging off and searches the system log for the typed words.
 - **`word_fates.py`, `late_changes.py`:** count words that change after you type past them.
 - **`replay_windows.py`:** plays chosen moments of a recording through the real keyboard.
 - The emulator starts from a saved snapshot in about 15 seconds.

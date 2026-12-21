@@ -89,7 +89,7 @@ class InputConnectionInternalComposingWrapper(
         }
         setTarget(ic)
 
-        if (BuildConfig.DEBUG) Log.d(TAG, "InputConnection updated!! Kill everything")
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "InputConnection updated!! Kill everything")
         selStart = -1
         selEnd = -1
         composingStart = -1
@@ -111,7 +111,7 @@ class InputConnectionInternalComposingWrapper(
         newSelStart: Int,
         newSelEnd: Int
     ) {
-        if(BuildConfig.DEBUG) Log.d(TAG, " [${System.identityHashCode(this)}] Cursor updated: $oldSelStart-$oldSelEnd : $newSelStart-$newSelEnd * ")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " [${System.identityHashCode(this)}] Cursor updated: $oldSelStart-$oldSelEnd : $newSelStart-$newSelEnd * ")
         selStart = newSelStart
         selEnd = newSelEnd
     }
@@ -131,13 +131,13 @@ class InputConnectionInternalComposingWrapper(
                     && (newSelStart - oldSelStart) * (selStart - newSelStart) >= 0
                     && (newSelEnd - oldSelEnd) * (selEnd - newSelEnd) >= 0
         }.also {
-            if(BuildConfig.DEBUG) Log.d(TAG, " $newSelStart:$newSelEnd belated = $it (current $selStart:$selEnd)")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " $newSelStart:$newSelEnd belated = $it (current $selStart:$selEnd)")
             previousUpdateWasBelated = it
         }
     }
 
     private fun typeChars(text: CharSequence) {
-        if(BuildConfig.DEBUG) Log.d(TAG, "    commitText($text)")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "    commitText($text)")
         super.commitText(text, 1)
 
         // In case editor is not sending cursor updates, try to keep track of it ourselves
@@ -160,7 +160,7 @@ class InputConnectionInternalComposingWrapper(
     }
 
     private fun backspace(amount: Int) {
-        if(BuildConfig.DEBUG) Log.d(TAG, "    backspace($amount)")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "    backspace($amount)")
         super.deleteSurroundingText(amount, 0)
 
         // In case editor is not sending cursor updates, try to keep track of it ourselves
@@ -196,7 +196,7 @@ class InputConnectionInternalComposingWrapper(
         val selection = InputConnectionUtil.extractSelection(this)
         if(selection.first == -1) return null
 
-        if(BuildConfig.DEBUG) Log.d(TAG, "Extracted cursor position for backtracking: $selection")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Extracted cursor position for backtracking: $selection")
         selStart = selection.first
         selEnd = selection.second
         return selection.first
@@ -204,7 +204,7 @@ class InputConnectionInternalComposingWrapper(
 
     private fun commitComposingTextInternal(text: CharSequence, setComposing: Boolean) {
         val extracted: ExtractedText? = null// super.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = 512 }, 0)
-        if(BuildConfig.DEBUG) Log.d(TAG, "commitComposingTextInternal text=[$text] composingText=[$composingText] extracted=[${extracted?.text}][${extracted?.selectionStart} vs $selStart] composingStart=$composingStart setComposing=$setComposing ")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "commitComposingTextInternal text=[$text] composingText=[$composingText] extracted=[${extracted?.text}][${extracted?.selectionStart} vs $selStart] composingStart=$composingStart setComposing=$setComposing ")
         if(useSetComposingRegion || setComposing) super.finishComposingText()
         var cursor = selStart
         var isAddition = true
@@ -228,7 +228,7 @@ class InputConnectionInternalComposingWrapper(
                 val textAfter = getTextAfterCursor(composingText.length, 0)?.toString() ?: ""
                 val offs = locateWordEndOffset(composingText, textBefore, textAfter)
                 if(offs != null && offs > 0) {
-                    if(BuildConfig.DEBUG) Log.d(TAG, "Moving cursor by $offs to be at end of word")
+                    if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Moving cursor by $offs to be at end of word")
                     super.setSelection(cursor + offs, cursor + offs)
                     selStart += offs
                     selEnd += offs
@@ -242,7 +242,7 @@ class InputConnectionInternalComposingWrapper(
                 // Simple case: when the new text starts with the previous text, we can just append
                 // the new characters.
                 val textToAdd = text.substring(composingText.length)
-                if(BuildConfig.DEBUG) Log.d(TAG, " Case Addition: simply append $text from len($composingText)=${composingText.length} -> $textToAdd")
+                if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " Case Addition: simply append $text from len($composingText)=${composingText.length} -> $textToAdd")
 
                 typeChars(textToAdd)
                 if(setComposing) super.setComposingRegion(composingStart, selStart)
@@ -285,19 +285,19 @@ class InputConnectionInternalComposingWrapper(
                 // backspacing until there, and re-typing everything from there.
                 val commonLength = getCommonLength(pastText, text)
 
-                if(BuildConfig.DEBUG) Log.d(TAG, " Case Complex: pastText=[$pastText] commonLength[$text]=$commonLength, therefore backspace $cursor - $composingStart - $commonLength = ${cursor - composingStart - commonLength} and type ${text.substring(commonLength)}.")
+                if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " Case Complex: pastText=[$pastText] commonLength[$text]=$commonLength, therefore backspace $cursor - $composingStart - $commonLength = ${cursor - composingStart - commonLength} and type ${text.substring(commonLength)}.")
 
                 backspace(pastText.length - commonLength)
                 typeChars(text.substring(commonLength))
                 if(setComposing) super.setComposingRegion(composingStart, selStart)
             } else {
-                if(BuildConfig.DEBUG) Log.d(TAG, " Case Unknown: user moved cursor? cursor=$cursor composingStart=$composingStart")
+                if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " Case Unknown: user moved cursor? cursor=$cursor composingStart=$composingStart")
                 // User probably moved the cursor
                 // Not sure what to do here...
                 // Probably commit the new letters and tell inputlogic to reset composing?
             }
         } else {
-            if(BuildConfig.DEBUG) Log.d(TAG, " Case Begin: type [$text]")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, " Case Begin: type [$text]")
             if(previousUpdateWasBelated) {
                 // Our cursor position may be incorrect for this situation, try to extract it
                 extractPosition()?.let { cursor = it }
@@ -317,7 +317,7 @@ class InputConnectionInternalComposingWrapper(
     }
 
     override fun finishComposingText(): Boolean {
-        if(BuildConfig.DEBUG) Log.d(TAG, "finishComposingText, was [$composingText]")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "finishComposingText, was [$composingText]")
         composingText = ""
         composingStart = -1
         composingEnd = -1
@@ -330,12 +330,12 @@ class InputConnectionInternalComposingWrapper(
         composingEnd = end
         composingText = text ?: ""
 
-        if(text == null || BuildConfig.DEBUG) {
+        if(text == null || org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             val extracted = super.getExtractedText(ExtractedTextRequest(), 0)
             if(extracted == null || extracted.startOffset > start || extracted.text.length < end) {
                 // Maybe our best bet here is to set cursor position to end, then get text before cursor (end-start)
                 //  and then we could restore the position back, but that would be quite a mess...
-                if(BuildConfig.DEBUG) Log.e(TAG, "setComposingRegion was out of bounds for extracted text")
+                if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.e(TAG, "setComposingRegion was out of bounds for extracted text")
 
                 if(text == null) {
                     composingStart = -1
@@ -348,12 +348,12 @@ class InputConnectionInternalComposingWrapper(
                     start - extracted.startOffset, end - extracted.startOffset
                 )
 
-                if(text != null && BuildConfig.DEBUG && composingText != text)
+                if(text != null && org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText && composingText != text)
                     Log.e(TAG, "Expected composingText [$text], but actually got [$composingText]")
             }
         }
 
-        if(BuildConfig.DEBUG) Log.d(TAG, "setComposingRegion acquired text=[$composingText]")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "setComposingRegion acquired text=[$composingText]")
 
         if(useSetComposingRegion) return super.setComposingRegion(start, end)
         return true
@@ -364,7 +364,7 @@ class InputConnectionInternalComposingWrapper(
     }
 
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-        if(BuildConfig.DEBUG) Log.d(TAG, "commitText [$text] $newCursorPosition")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "commitText [$text] $newCursorPosition")
         if(newCursorPosition != 1) throwIfDebug(UnsupportedOperationException("newCursorPosition must be 1"))
 
         if(composingStart != -1) {
@@ -377,7 +377,7 @@ class InputConnectionInternalComposingWrapper(
     }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-        if(BuildConfig.DEBUG) Log.d(TAG, "    deleteSurroundingText($beforeLength, $afterLength) $selStart:$selEnd")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "    deleteSurroundingText($beforeLength, $afterLength) $selStart:$selEnd")
         super.finishComposingText()
         if(selStart != -1) selStart = (selStart - beforeLength).coerceAtLeast(0)
         if(selEnd != -1) selEnd = (selEnd - beforeLength).coerceAtLeast(0)
@@ -385,7 +385,7 @@ class InputConnectionInternalComposingWrapper(
     }
 
     override fun setSelection(start: Int, end: Int): Boolean {
-        if(BuildConfig.DEBUG) Log.d(TAG, "    manual setSelection($start, $end) from $selStart:$selEnd")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "    manual setSelection($start, $end) from $selStart:$selEnd")
         selStart = start
         selEnd = end
         return super.setSelection(start, end)

@@ -160,11 +160,11 @@ public class LanguageModelFacilitator(
     fun reportTimeout() {
         if(shouldPassThroughToLegacy()) return
 
-        if(BuildConfig.DEBUG) Log.d(TAG, "Failed to complete prediction within the time!")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Failed to complete prediction within the time!")
         numConsecutiveTimeouts += 1
         if(numConsecutiveTimeouts > 5) {
             transformerDisabled = true
-            if(BuildConfig.DEBUG) Log.w(TAG, "Temporarily disabling transformer due to continuous timeouts")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.w(TAG, "Temporarily disabling transformer due to continuous timeouts")
         }
     }
 
@@ -175,7 +175,7 @@ public class LanguageModelFacilitator(
         val locale = dictionaryFacilitator.primaryLocale ?: return null
         if ((languageModel == null && locale.language != skipLanguage) || (languageModel != null && languageModel?.locale?.language != locale.language)) {
             skipLanguage = null
-            if(BuildConfig.DEBUG) Log.d(TAG, "Calling closeInternalLocked on model due to seeming locale change")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Calling closeInternalLocked on model due to seeming locale change")
             languageModel?.closeInternalLocked()
             languageModel = null
 
@@ -185,7 +185,7 @@ public class LanguageModelFacilitator(
             if (model != null) {
                 languageModel = LanguageModel(context, lifecycleScope, model, locale)
             } else {
-                if(BuildConfig.DEBUG) Log.d(TAG, "no model for ${locale.language}")
+                if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "no model for ${locale.language}")
                 skipLanguage = locale.language
                 return null
             }
@@ -293,7 +293,7 @@ public class LanguageModelFacilitator(
         var autocorrectWord: SuggestedWordInfo? = null
         val filtered = mutableListOf<SuggestedWordInfo>()
         if(bothAlgorithmsCameToSameConclusion && maxWord != null && maxWordDict != null){
-            if(BuildConfig.DEBUG) Log.d(TAG, "both algorithms came to same conclusion, autocorrect to ${maxWord.mWord}")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "both algorithms came to same conclusion, autocorrect to ${maxWord.mWord}")
             // We can be pretty confident about autocorrecting this
             val clone = maxWord.add(maxWordDict)
             autocorrectWord = clone
@@ -306,7 +306,7 @@ public class LanguageModelFacilitator(
         // annoying
         val bothAlgorithmsCameToSameConclusionButLowerCased = maxWordDict?.mWord == maxWord?.mWord?.lowercase()
         if(bothAlgorithmsCameToSameConclusionButLowerCased && maxWord != null && maxWordDict != null) {
-            if(BuildConfig.DEBUG) Log.d(TAG, "both algorithms came to same conclusion but lowercased, autocorrect to ${maxWord.mWord}")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "both algorithms came to same conclusion but lowercased, autocorrect to ${maxWord.mWord}")
             val clone = maxWordDict.scoreAtLeast(maxWord)
             autocorrectWord = clone
             suggestionResults.add(clone)
@@ -351,7 +351,7 @@ public class LanguageModelFacilitator(
             && maxWord != null
             && (maxWordDict.mWord == values.composedData.mTypedWord || maxWordDict.mWord.length > 1)
         ) {
-            if(BuildConfig.DEBUG) Log.d(TAG, "type user history found")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "type user history found")
             val clone = maxWordDict.scoreAtLeast(maxWord)
             suggestionResults.add(clone)
         }
@@ -383,7 +383,7 @@ public class LanguageModelFacilitator(
         )
 
 
-        if(BuildConfig.DEBUG) {
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             val dmpw: (SuggestedWordInfo?) -> String = { v -> v?.let { "${it.mWord}:${it.mScore}:${it.mKindAndFlags}:${it.mSourceDict?.mDictType}" } ?: "[null]" }
             val dmp: (List<SuggestedWordInfo>?) -> String = { v -> v?.joinToString { dmpw(it) } ?: "[null]" }
             Log.d(TAG, "process update suggestion strip:\n" +
@@ -402,7 +402,7 @@ public class LanguageModelFacilitator(
     }
 
     public suspend fun destroyModel() {
-        if(BuildConfig.DEBUG) Log.d(TAG, "destroyModel called")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "destroyModel called")
         languageModel?.closeInternalLocked()
         languageModel = null
     }
@@ -414,12 +414,12 @@ public class LanguageModelFacilitator(
     private var trainingEnabled = false
 
     public fun launchProcessor() = lifecycleScope.launch {
-        if(BuildConfig.DEBUG) Log.d(TAG, "Starting processor")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Starting processor")
         launch {
             withContext(Dispatchers.Default) {
                 TrainingWorkerStatus.lmRequest.collect {
                     if (it == LanguageModelFacilitatorRequest.ResetModel) {
-                        if(BuildConfig.DEBUG) Log.d(TAG, "ResetModel event received, destroying model")
+                        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "ResetModel event received, destroying model")
                         destroyModel()
                     }else if(it == LanguageModelFacilitatorRequest.ClearTrainingLog) {
                         historyLog.clear()
@@ -432,7 +432,7 @@ public class LanguageModelFacilitator(
         launch {
             withContext(Dispatchers.Default) {
                 ModelPaths.modelOptionsUpdated.collect {
-                    if(BuildConfig.DEBUG) Log.d(TAG, "ModelPaths options updated, destroying model")
+                    if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "ModelPaths options updated, destroying model")
                     skipLanguage = null
                     destroyModel()
                 }
@@ -505,7 +505,7 @@ public class LanguageModelFacilitator(
         } catch(e: Exception) {
             if(e is CancellationException) throw e
 
-            if(BuildConfig.DEBUG) Log.d(TAG, "Failed to get context, composed data snapshot, etc: $e")
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d(TAG, "Failed to get context, composed data snapshot, etc: $e")
             e.printStackTrace()
         }
 

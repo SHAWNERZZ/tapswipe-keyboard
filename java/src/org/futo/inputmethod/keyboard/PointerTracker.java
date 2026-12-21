@@ -1011,7 +1011,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void processPhantomSuddenMoveHack(final Key key, final int x, final int y,
             final long eventTime, final Key oldKey, final int lastX, final int lastY) {
-        if (DEBUG_MODE) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
             Log.w(TAG, String.format("[%d] onMoveEvent:"
                     + " phantom sudden move event (distance=%d) is translated to "
                     + "up[%d,%d,%s]/down[%d,%d,%s] events", mPointerId,

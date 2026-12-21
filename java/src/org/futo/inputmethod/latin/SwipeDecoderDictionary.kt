@@ -943,7 +943,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
         // completed ("but" reverting to "by"). Whatever is currently composed is a better answer
         // than a decode of partial evidence, so decline instead.
         if(DataStoreHelper.getSetting(TapSwipeModeSetting)) {
-            if(BuildConfig.DEBUG || System.currentTimeMillis() < debugLogUntil) {
+            if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText || System.currentTimeMillis() < debugLogUntil) {
                 Log.d("SwipeDecoderDictionary", "tapswipe on but no session input; declining " +
                     "legacy batch decode (batchMode=${composedData.mIsBatchMode})")
             }
@@ -1034,7 +1034,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             noteDecodeOutcome(results[0].word, margin)
         }
 
-        if(BuildConfig.DEBUG || System.currentTimeMillis() < debugLogUntil) {
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText || System.currentTimeMillis() < debugLogUntil) {
             Log.d("SwipeDecoderDictionary", "Beam width: ${beamWidth} (multiswipe=$isMultiSwipe useHighBeam=$useHighBeam)")
             Log.d("SwipeDecoderDictionary", "Timing: ${decoder.lastTiming()}")
             Log.d("SwipeDecoderDictionary", "Left = $left")
@@ -1234,7 +1234,7 @@ class SwipeDecoderDictionary(val context: Context, val locale: Locale) : Diction
             noteDecodeOutcome(results[0].word, margin)
         }
 
-        if (BuildConfig.DEBUG || System.currentTimeMillis() < debugLogUntil) {
+        if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText || System.currentTimeMillis() < debugLogUntil) {
             Log.d("SwipeDecoderDictionary", "tapswipe $input beam=$beamWidth -> " +
                 results.joinToString { "${it.word}(${it.score})" })
         }

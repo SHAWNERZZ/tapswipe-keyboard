@@ -263,12 +263,12 @@ public abstract class AndroidWordLevelSpellCheckerSession extends Session {
             final int capitalizeType = StringUtils.getCapitalizationType(text);
 
             if (isInDictForAnyCapitalization(text, capitalizeType)) {
-                if (DebugFlags.DEBUG_ENABLED) {
+                if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                     Log.i(TAG, "onGetSuggestionsInternal() : [" + text + "] is a valid word");
                 }
                 return AndroidSpellCheckerService.getInDictEmptySuggestions();
             }
-            if (DebugFlags.DEBUG_ENABLED) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 Log.i(TAG, "onGetSuggestionsInternal() : [" + text + "] is NOT a valid word");
             }
 
@@ -290,7 +290,7 @@ public abstract class AndroidWordLevelSpellCheckerSession extends Session {
                     mLocale, composer.getComposedDataSnapshot(), ngramContext, keyboard);
             final Result result = getResult(capitalizeType, mLocale, suggestionsLimit,
                     mService.getRecommendedThreshold(), text, suggestionResults);
-            if (DebugFlags.DEBUG_ENABLED) {
+            if (org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                 if (result.mSuggestions != null && result.mSuggestions.length > 0) {
                     final StringBuilder builder = new StringBuilder();
                     for (String suggestion : result.mSuggestions) {

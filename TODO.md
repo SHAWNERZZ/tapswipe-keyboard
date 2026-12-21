@@ -108,6 +108,10 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-21: Second outside review, 12 findings fixed: learning of the open words, Shift on Peck
+  choices, a late reading cancelling Shift, the second strip tap, a dead backspace, typed text in the
+  system log. See docs/decisions.md.
+
 - 2026-12-21: Long Peck choice holds the whole run of taps again ("chorizo", not "izo"). A run of
   taps at the end of the stretch keeps its words open, up to 32 taps.
 

@@ -39,6 +39,9 @@ class TypingSimTargetActivity : Activity() {
                 InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             privateImeOptions = TypingTestRecorder.markerFor(id)
+            // An incognito field, for the cases that check nothing is learned or unlearned there.
+            if (intent.getBooleanExtra("nolearn", false)) imeOptions = imeOptions or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             gravity = Gravity.TOP or Gravity.START
             minLines = 4
             textSize = 20f

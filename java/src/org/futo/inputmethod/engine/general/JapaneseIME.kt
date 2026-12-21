@@ -370,7 +370,7 @@ fun refreshMozcDictionaries(context: Context, executor: SessionExecutor) {
 private const val SUGGESTION_ID_INVERSION = 10000
 private const val TAG = "JapaneseIME"
 class JapaneseIME(val helper: IMEHelper) : IMEInterface {
-    companion object { init { MozcLog.forceLoggable = BuildConfig.DEBUG }}
+    companion object { init { MozcLog.forceLoggable = org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText }}
 
     val selectionTracker = SelectionTracker()
     lateinit var executor: SessionExecutor
@@ -480,7 +480,7 @@ class JapaneseIME(val helper: IMEHelper) : IMEInterface {
             )
         }
 
-        executor.setLogging(BuildConfig.DEBUG == true)
+        executor.setLogging(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText)
 
         updateConfig()
 

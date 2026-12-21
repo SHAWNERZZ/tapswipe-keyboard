@@ -132,7 +132,7 @@ class InputConnectionWithBufferingWrapper(target: InputConnection) : InputConnec
         newCursorPosition: Int,
         textAttribute: TextAttribute?
     ): Boolean {
-        if(BuildConfig.DEBUG) Log.d("BufferedInputConnection", "commit (" + text + ")")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d("BufferedInputConnection", "commit (" + text + ")")
         assert(newCursorPosition == 1)
         commandQueue.add(InputCommand.Commit(text.toString()))
         return true
@@ -141,7 +141,7 @@ class InputConnectionWithBufferingWrapper(target: InputConnection) : InputConnec
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
         assert(newCursorPosition == 1)
         if(text == null) return true
-        if(BuildConfig.DEBUG) Log.d("BufferedInputConnection", "commit (" + text + ")")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d("BufferedInputConnection", "commit (" + text + ")")
         commandQueue.add(InputCommand.Commit(text.toString()))
         return true
     }
@@ -185,7 +185,7 @@ class InputConnectionWithBufferingWrapper(target: InputConnection) : InputConnec
             if(!IsDebug || super.getTextAfterCursor(1, 0) == " ") {
                 val selection = InputConnectionUtil.extractSelection(this)
                 if(selection.first != -1 && selection.first == selection.second) {
-                    if(BuildConfig.DEBUG) {
+                    if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) {
                         Log.d("BufferedInputConnection", "  alternative application applied")
                     }
                     super.finishComposingText()
@@ -201,7 +201,7 @@ class InputConnectionWithBufferingWrapper(target: InputConnection) : InputConnec
 
     override fun send() {
         val mergedList = merge(commandQueue)
-        if(BuildConfig.DEBUG) Log.d("BufferedInputConnection", "Command queue: $commandQueue, merged: $mergedList")
+        if(org.futo.inputmethod.latin.tapswipe.TapSwipeDebug.logText) Log.d("BufferedInputConnection", "Command queue: $commandQueue, merged: $mergedList")
         commandQueue.clear()
 
         if(alternativeApply(mergedList)) return

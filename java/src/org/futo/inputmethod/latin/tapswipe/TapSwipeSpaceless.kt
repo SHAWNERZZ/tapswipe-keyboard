@@ -96,6 +96,8 @@ object TapSwipeSpaceless {
     private var wpmCounted = 0
     /** Characters of this stretch already committed (frozen words). */
     private var committedChars = 0
+    /** Words of this stretch are final in the field, before the open words. */
+    private var finalWords = false
     /** The word before the next word to learn; null at the start of a sentence. */
     private var learnPrev: String? = null
 
@@ -114,10 +116,18 @@ object TapSwipeSpaceless {
      * The stretch's frozen words are learned when it ends, not as they freeze: everything a
      * stretch teaches is learned at one moment, and a delete right after can still take it back.
      */
-    private fun learnFrozen() {
+    /**
+     * [standing]: the words of this stretch are being committed. Words that froze moments ago may
+     * not have reached [frozenToLearn] yet; the caller learns them with the commit, and their key
+     * evidence is learned here.
+     */
+    private fun learnFrozen(standing: Boolean = false) {
         val keys = ArrayList<TapSwipeLearner.SpacelessWord>()
         while (true) keys.add(frozenKeys.poll() ?: break)
-        if (frozenToLearn.isEmpty()) return
+        if (frozenToLearn.isEmpty()) {
+            if (standing) learnKeyPositions(keys)
+            return
+        }
         val t = frozenToLearn.toString()
         frozenToLearn.setLength(0)
         learn(t)
@@ -127,6 +137,7 @@ object TapSwipeSpaceless {
     private fun learn(text: String, peckWord: String? = null) {
         val words = Regex("[\\p{L}']+").findAll(text).map { it.value }.toList()
         if (words.isEmpty()) return
+        if (logText) Log.d(TAG, "learn $words after $learnPrev")
         org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessLearn(words, learnPrev, peckWord)
         learnPrev = words.last()
     }
@@ -206,11 +217,12 @@ object TapSwipeSpaceless {
     /** Main: what a backspace right after a commit restores. */
     private class Reopen(val open: String, val groupCount: Int, val nextGroup: Int, val prefix: String,
                          val suffix: String, val capitalize: Boolean, val context: List<String>,
-                         val t0: Long, val learnPrev: String?,
+                         val t0: Long,
                          /** Characters the commit wrote. */ val committed: Int,
                          /** The open words, learned once a reopen is no longer possible. */ val learnText: String,
                          /** The word before them, for learning. */ val learnCtx: String?,
-                         /** Their strokes, for the key positions. */ val learnKeys: List<TapSwipeLearner.SpacelessWord>)
+                         /** Their strokes, for the key positions. */ val learnKeys: List<TapSwipeLearner.SpacelessWord>,
+                         /** See [finalWords]. */ val finalWords: Boolean)
     private var reopen: Reopen? = null
 
     /**
@@ -381,13 +393,12 @@ object TapSwipeSpaceless {
                 // space or punctuation ends the word and spaceless typing resumes.
                 val peck = TapSwipePeckRequest.requested
                 // Only spaces (the period's double space) keep the last commit reopenable.
-                if (code != Constants.CODE_SPACE && code != Constants.CODE_DELETE) reopen = null
-                if (code == Constants.CODE_DELETE && !stretchOpen && reopen != null && tryReopen()) {
-                    mode = Mode.DELETE
-                    return true
-                }
-                if (code == Constants.CODE_DELETE) reopen = null
+                // Any other key: the words stand, and are learned now.
+                if (code != Constants.CODE_SPACE && code != Constants.CODE_DELETE) dropReopen()
+                val reopened = code == Constants.CODE_DELETE && !stretchOpen && reopen != null && tryReopen()
+                if (code == Constants.CODE_DELETE) dropReopen()
                 mode = when {
+                    reopened -> Mode.DELETE
                     isLetter(code) && !editing && !peck -> Mode.STREAM
                     code == Constants.CODE_DELETE && stretchOpen -> Mode.DELETE
                     // Open words and the space bar: a slide up commits them with no space, a tap
@@ -408,7 +419,8 @@ object TapSwipeSpaceless {
                 downX = e.x; downY = e.y; downPointer = e.getPointerId(e.actionIndex)
                 when (mode) {
                     Mode.STREAM -> { open.clear(); finished.clear(); track(e, e.actionIndex, true) }
-                    Mode.DELETE -> popGroup()
+                    // A reopen is all this press does; held, it repeats like any delete.
+                    Mode.DELETE -> if (!reopened) popGroup()
                     Mode.SPACE -> { spaceStartY = e.y; spaceKeyHeight = key?.height ?: 100 }
                     else -> {}
                 }
@@ -477,7 +489,11 @@ object TapSwipeSpaceless {
             if (wasStream && open.size != 1) return@Runnable
             // A held letter types its digit or accent: a digit after a word gets its space, as a
             // typed digit does ("have 3", not "have3").
+            // A held delete goes on into these words: no reopen, so they are learned now and each
+            // word the delete reaches gives its use back.
+            reopenable = mode != Mode.DELETE
             if (stretchOpen) commitStretch(phantomSpace = wasStream)
+            reopenable = true
             open.clear(); finished.clear()
             mode = Mode.PASS
             val now = SystemClock.uptimeMillis()
@@ -652,7 +668,6 @@ object TapSwipeSpaceless {
         dropReopen()
         org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessClearFresh()
         learnPrev = if (capitalize) null else contextWords.lastOrNull()
-        learnPrevAtOpen = learnPrev
         learnKeys = try { TapSwipeLearner.isEnabled() } catch (e: Exception) { false }
         val gen = ++generation
         worker.execute {
@@ -691,7 +706,9 @@ object TapSwipeSpaceless {
         }
         groupCount--
         val gen = ++generation
-        if (groupCount <= 0) {
+        // Nothing left at all. With final words before the open ones, the worker finds no open group
+        // and this is an ordinary backspace (below).
+        if (groupCount <= 0 && !finalWords) {
             val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
             if (il != null) il.spacelessSetComposing("") else ime()?.currentInputConnection?.setComposingText("", 1)
             resetStretch()
@@ -781,7 +798,10 @@ object TapSwipeSpaceless {
                     var k = 0
                     while (k < end - start && sc.isTapGroup(end - 1 - k)) k++
                     if (k == 0) return null
-                    val typed = (end - k until end).map { sc.tapLetter(it) }.joinToString("")
+                    // Exactly as typed: each letter with its own Shift.
+                    val typed = (end - k until end).map { g ->
+                        sc.tapLetter(g).let { if (sc.groupCaps(g) != 0) it.uppercaseChar() else it }
+                    }.joinToString("")
                     if (!typed.all { it.isLetter() || it == '\'' } || !typed.any { it.isLetter() }) return null
                     // Whole: the taps are exactly the last word and strays around it, so the pick
                     // replaces that word. Otherwise the strokes before the taps are read again.
@@ -791,20 +811,26 @@ object TapSwipeSpaceless {
                     return Peck(typed, k, whole)
                 }
                 val short = peckFrom(tapStart(true))
-                val long = peckFrom(tapStart(false))?.takeIf { short == null || it.taps > short.taps }
+                // Past [PECK_RUN_MAX] taps the run is a tapped sentence, not a word being spelled.
+                val long = peckFrom(tapStart(false))?.takeIf { sc.tapRun() <= PECK_RUN_MAX &&
+                    (short == null || it.taps > short.taps) }
                 pecks = listOfNotNull(short, long)
+                // The joined word starts where the first of the two words does: that word's Shift.
+                val pi = (li - 1 downTo 0).firstOrNull { words[it].isNotEmpty() }
                 joinChoice = joinedLast(sc, best, li, cands, dropAt)
+                    ?.let { if (pi == null) it else withCaps(it, sc.groupCaps(best.spans[pi][0])) }
+                val caps = sc.groupCaps(sp[0])
                 val others = (listOfNotNull(joinChoice) + cands.map { it.first })
                     .filter { o -> !o.equals(cur, ignoreCase = true) && pecks.none { o.equals(it.word, ignoreCase = true) } }
                     .distinctBy { it.lowercase() }
                 // Slot order: the middle shows the reading, the left the short Peck choice, the
                 // right the long one, else the next best word.
-                listOf(cur) + pecks.map { it.word } + others.take(2 - pecks.size)
+                listOf(cur) + pecks.map { it.word } +
+                    others.take(2 - pecks.size).map { if (it == joinChoice) it else withCaps(it, caps) }
             } else { pecks = emptyList(); joinChoice = null; emptyList() }
             // Read before the freeze renumbers the groups and clears the scorer's last reads.
             val openKeys = if (learnKeys) best.words.indices.filter { best.spans[it][0] >= dropAt }
                 .mapNotNull { keyEvidence(sc, best, it) } else emptyList()
-            val lastCaps = if (li >= 0) sc.groupCaps(best.spans[li][0]) else 0
             // Rolling window: words older than the newest few are final. They stay on screen, but
             // their strokes leave the search, so a late stroke cannot change them and a read costs
             // the same at any sentence length.
@@ -833,7 +859,7 @@ object TapSwipeSpaceless {
             latestGroups = sc.groupCount
             val text = latest
             if (logText) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
-            val shownChoices = choices.map { withCaps(it, lastCaps) }.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
+            val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             // Bit i set: choice i is a Peck word.
             val peckMask = pecks.indices.fold(0) { m, i -> m or (1 shl (i + 1)) }
             if (logText) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
@@ -899,8 +925,11 @@ object TapSwipeSpaceless {
         // An older reading (a group was added or removed since) sets nothing: its strip flag and
         // choices are for strokes that changed.
         if (gen == generation) stripReady = strip
-        if (gen == generation && choices.isNotEmpty()) {
-            org.futo.inputmethod.latin.inputlogic.InputLogic.latest()?.spacelessShowSuggestions(choices, peckMask)
+        if (gen == generation) {
+            val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
+            // No open word: the choices on the strip are for strokes that are gone.
+            if (choices.isEmpty()) il?.spacelessClearSuggestions()
+            else il?.spacelessShowSuggestions(choices, peckMask)
             stripGen = gen
         }
         val fresh = pendingCommit.getAndSet("")
@@ -909,6 +938,7 @@ object TapSwipeSpaceless {
             if (il != null) il.spacelessCommit(fresh, open, false)
             else ime()?.currentInputConnection?.let { it.setComposingText(fresh, 1); it.finishComposingText(); it.setComposingText(open, 1) }
             committedChars += fresh.length
+            finalWords = true
             // Learned when the stretch ends, with the rest of its words (see learnFrozen).
             frozenToLearn.append(fresh)
             remember(open)
@@ -995,18 +1025,18 @@ object TapSwipeSpaceless {
         if (logText) Log.d(TAG, "committed (gen $gen): $all")
         val canReopen = open.isNotEmpty() && reopenable && all.endsWith(open)
         // Frozen words cannot come back: learned now. The open words wait (see dropReopen).
-        learnFrozen()
+        learnFrozen(standing = all.isNotEmpty())
         learn(if (canReopen) all.dropLast(open.length) else all)
         if (!canReopen && open.isNotEmpty()) learnKeyPositions(openKeys)
         val keep = if (canReopen) Reopen(open, groupCount, nextGroup, prefix, suffix,
-            capitalize, contextWords, stretchT0, learnPrevAtOpen, all.length, open, learnPrev, openKeys) else null
+            capitalize, contextWords, stretchT0, all.length, open, learnPrev, openKeys,
+            finalWords || fresh.isNotEmpty()) else null
         resetStretch()
         reopen = keep
     }
 
     /** Set false by commits that must not be reopened (a cursor move, leaving the field). */
     private var reopenable = true
-    private var learnPrevAtOpen: String? = null
 
     /**
      * A backspace right after a commit, with only spaces or end punctuation typed since: the
@@ -1040,7 +1070,9 @@ object TapSwipeSpaceless {
         capitalize = r.capitalize
         contextWords = r.context
         stretchT0 = r.t0
-        learnPrev = r.learnPrev
+        // Words that froze before were learned at the commit: the open words follow the last of them.
+        learnPrev = r.learnCtx
+        finalWords = r.finalWords
         committedChars = 0
         wpmCounted = r.open.length
         remember(r.open)
@@ -1087,8 +1119,8 @@ object TapSwipeSpaceless {
                 if (pk != null && sc != null && !pk.whole) {
                     val head = sc.groupCount - pk.taps
                     val ctx = lmContext(contextWords + frozen).takeLast(3)
-                    val before = if (head > 0) TapSwipeStreamSearch.search(sc.groups().take(head), ctx, sc)
-                        .firstOrNull()?.words ?: emptyList() else emptyList()
+                    val r = if (head > 0) TapSwipeStreamSearch.search(sc.groups().take(head), ctx, sc).firstOrNull() else null
+                    val before = r?.words?.mapIndexed { k, w -> withCaps(w, sc.groupCaps(r.spans[k][0])) } ?: emptyList()
                     // The last word stands for the taps; it is replaced below.
                     ws = before.filter { it.isNotEmpty() } + "?"
                 }
@@ -1104,7 +1136,11 @@ object TapSwipeSpaceless {
         val (pending, words, start) = got ?: return true
         val ws = words.toMutableList()
         val li = ws.indexOfLast { it.isNotEmpty() }
-        if (li < 0) return false
+        if (li < 0) {
+            // No open word to replace: nothing changes, and the frozen words go back to waiting.
+            pendingCommit.updateAndGet { pending + it }
+            return true
+        }
         ws[li] = word
         val text = pending + format(ws, start) + suffix
         ++generation
@@ -1113,7 +1149,7 @@ object TapSwipeSpaceless {
         else ime()?.currentInputConnection?.let { it.setComposingText(text, 1); it.finishComposingText() }
         committedChars += text.length
         countWpm(committedChars)
-        learnFrozen()
+        learnFrozen(standing = true)
         learn(text, if (peck) word else null)
         if (logText) Log.d(TAG, "picked $word${if (peck) " (peck)" else ""}: $text")
         resetStretch()
@@ -1133,6 +1169,7 @@ object TapSwipeSpaceless {
         shown = ""
         generation++
         committedChars = 0
+        finalWords = false
         worker.execute { frozenKeys.clear(); latestKeys = emptyList(); scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
@@ -1165,9 +1202,8 @@ object TapSwipeSpaceless {
     fun freezeCount(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, window: Int): Int {
         val real = best.words.indices.filter { best.words[it].isNotEmpty() }
         var n = if (window > 0 && real.size > window) real.size - window else 0
-        var tapRunFrom = sc.groupCount
-        while (tapRunFrom > 0 && sc.isTapGroup(tapRunFrom - 1)) tapRunFrom--
-        if (sc.groupCount - tapRunFrom in 1..PECK_RUN_MAX)
+        val tapRunFrom = sc.groupCount - sc.openTapRun()
+        if (sc.tapRun() in 1..PECK_RUN_MAX)
             while (n > 0 && best.spans[real[n - 1]][1] > tapRunFrom) n--
         return n
     }
