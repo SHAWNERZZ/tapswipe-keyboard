@@ -1158,3 +1158,15 @@ with "this" as [thi] s and "chorizo" as c, [hoio], r, z as fixed answers.
 - With 220 ms per letter "[thi] s" is read as two words. In the recordings the s follows after about 40 ms.
   So the demo ends with one round at typing speed.
 - Rejected: fixed halves ("this" took three strokes); one pass over a double letter (3 of 10 words read right).
+
+## 2026-12-22. Show me how: two swipes at once
+
+The first cost model let one thumb only tap while the other swiped, so "what" and "world" came out as taps.
+Now both may swipe. A hop costs by the square of its length, more when the thumbs take turns, plus the wait.
+A third stroke costs extra. The costs satisfy "this", "what", "world" and "chorizo", and 18 of 20 more words
+with a clear answer ("town" and "happy" differ).
+
+- Read back on the emulator, on the 43 common words where the two models differ: 39 right with each.
+- Strokes per word on the recorded words: 2.18, was 2.30.
+- Rejected: a cost by plain distance. No setting gave all four words: long hops must cost much more than
+  short ones. Also rejected: a list of words with fixed answers.

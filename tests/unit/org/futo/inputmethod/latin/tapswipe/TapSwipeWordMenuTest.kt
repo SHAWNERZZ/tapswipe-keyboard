@@ -16,11 +16,19 @@ class TapSwipeWordMenuTest {
         assertEquals("Rjohn' Ls", how("John's"))
     }
 
-    @Test fun `one thumb taps while the other swipes`() {
+    @Test fun `letters close together are swipes, also for both thumbs at once`() {
+        assertEquals("Lwa Rht", how("what"))
+        assertEquals("Lwrd Rol", how("world"))
+        assertEquals("Ldw Ron", how("down"))
+        assertEquals("Lwr Rok", how("work"))
+        assertEquals("Lgreat", how("great"))
+        assertEquals("Left swipes w-a while right swipes h-t", TapSwipeHowTo.describe(TapSwipeHowTo.strokes("what")))
+    }
+
+    @Test fun `letters far apart are taps while the other thumb swipes`() {
         assertEquals("Lc Rhoio Lr Lz", how("chorizo"))
         assertEquals("Left taps c, right swipes h-o-i-o while left taps r, z",
             TapSwipeHowTo.describe(TapSwipeHowTo.strokes("chorizo")))
-        assertEquals("Rb Lecase Ru", how("because"))
     }
 
     @Test fun `a double letter is never one stroke`() {

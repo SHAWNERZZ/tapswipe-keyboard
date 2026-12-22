@@ -1,13 +1,15 @@
 package org.futo.inputmethod.latin.tapswipe
 
-import kotlin.math.hypot
-
 /**
  * How to type a word with two thumbs, for "Show me how" in the word menu: the cheapest way to share its
- * letters between the thumbs. A stroke costs 1, so swipes win over taps. A thumb may cross the middle
- * a little ("thi" of "this"), and may tap while the other swipes ("r" and "z" of "chorizo").
+ * letters between the thumbs. There are no rules per word, only costs:
+ * - Each stroke costs, so swipes win over taps. A third stroke costs more: two swipes are the fastest.
+ * - A swipe is cheap while the other thumb rests. When the thumbs take turns, each hop costs by its
+ *   length and by the wait. So letters close together join up ("wa" and "ht" of "what"), and
+ *   letters far apart are taps ("c", "r", "z" of "chorizo").
+ * - A thumb may cross the middle a little ("thi" of "this").
  *
- * The costs were fitted to the strokes of recorded typing tests: docs/decisions.md, 2026-12-22.
+ * The costs were fitted to examples and recorded typing tests: docs/decisions.md, 2026-12-22.
  */
 object TapSwipeHowTo {
     /** [at]: the places of [keys] in the typed letters, which is also when each is reached. */
@@ -15,14 +17,18 @@ object TapSwipeHowTo {
         val isSwipe: Boolean get() = keys.length > 1
     }
 
-    /** Per key past the middle of the keyboard. */
-    private const val REACH = 0.8f
-    /** Per key of swiping. */
-    private const val TRAVEL = 0.2f
-    /** Per tap the other thumb makes during a swipe. */
-    private const val TAP_DURING = 0.6f
-    /** A thumb starts a stroke right after its own last one, though it could have swiped on. */
-    private const val SAME_THUMB = 0.2f
+    /** Times the square of the keys past the middle of the keyboard. */
+    private const val REACH = 1f
+    /** Times the square of the keys to the next letter, while the other thumb rests. */
+    private const val HOP = 0.08f
+    /** The same, when the other thumb typed in between. */
+    private const val HOP_BETWEEN = 0.12f
+    /** Per letter the other thumb typed in between. */
+    private const val WAIT = 0.4f
+    /** A thumb lifts and lands again, though it could have swiped on. */
+    private const val SAME_THUMB = 1f
+    /** The word needs more than two strokes. */
+    private const val THIRD_STROKE = 0.3f
 
     private const val MIDDLE = 4.5f
     private val PLACES: Map<Char, Pair<Float, Float>> = buildMap {
@@ -31,63 +37,68 @@ object TapSwipeHowTo {
         }
     }
 
-    /** What a thumb did last: a key, the stroke it was part of. */
+    /** What a thumb did last: a key, and the stroke it was part of. */
     private data class Thumb(val key: Char, val stroke: Int)
-    /** [last]: the thumb of the last letter (0 left, 1 right). [taps]: taps since the other thumb's letter. */
-    private data class State(val last: Int, val left: Thumb?, val right: Thumb?, val taps: Int)
+    /** [last]: the thumb of the last letter (0 left, 1 right). [run]: letters that thumb typed in a row. */
+    private data class State(val last: Int, val left: Thumb?, val right: Thumb?, val run: Int, val strokes: Int)
     private class Plan(val cost: Float, val strokes: List<Stroke>)
 
     fun strokes(word: String): List<Stroke> {
         val letters = word.lowercase().filter { it in PLACES }
         if (letters.isEmpty()) return emptyList()
-        var plans = mapOf(State(-1, null, null, 0) to Plan(0f, emptyList()))
+        var plans = mapOf(State(-1, null, null, 0, 0) to Plan(0f, emptyList()))
         letters.forEachIndexed { i, c ->
             val next = LinkedHashMap<State, Plan>()
-            fun add(thumb: Int, mine: Thumb, other: Thumb?, taps: Int, cost: Float, strokes: List<Stroke>) {
-                val state = if (thumb == 0) State(0, mine, other, taps) else State(1, other, mine, taps)
-                if (cost < (next[state]?.cost ?: Float.MAX_VALUE)) next[state] = Plan(cost, strokes)
-            }
             for ((s, plan) in plans) for (thumb in 0..1) {
                 val same = thumb == s.last
                 val mine = if (thumb == 0) s.left else s.right
                 val other = if (thumb == 0) s.right else s.left
-                val cost = plan.cost + reach(c, thumb)
-                add(thumb, Thumb(c, plan.strokes.size), other, if (same) s.taps + 1 else 1,
-                    cost + 1 + (if (same) SAME_THUMB else 0f), plan.strokes + Stroke(thumb == 0, c.toString(), listOf(i)))
+                fun add(stroke: Int, cost: Float, strokes: List<Stroke>) {
+                    val now = Thumb(c, stroke)
+                    val state = State(thumb, if (thumb == 0) now else other, if (thumb == 0) other else now,
+                        if (same) s.run + 1 else 1, minOf(strokes.size, 3))
+                    val best = next[state]
+                    if (best == null || cost < best.cost - 1e-5f) next[state] = Plan(cost, strokes)
+                }
+                val cost = plan.cost + REACH * square(maxOf(0f, past(c, thumb)))
+                add(plan.strokes.size, cost + 1 + (if (same) SAME_THUMB else 0f) + (if (plan.strokes.size == 2) THIRD_STROKE else 0f),
+                    plan.strokes + Stroke(thumb == 0, c.toString(), listOf(i)))
                 // A double letter needs a second stroke: the decoder reads one pass over a key as one letter.
                 if (mine == null || mine.key == c) continue
+                // Both thumbs are down: they must not cross.
+                if (!same && other != null && maxOf(past(mine.key, thumb), past(c, thumb)) >= past(other.key, thumb)) continue
                 val old = plan.strokes[mine.stroke]
                 val longer = plan.strokes.toMutableList()
                 longer[mine.stroke] = Stroke(old.left, old.keys + c, old.at + i)
-                // The other thumb only taps during a swipe, so its own stroke ends here.
-                add(thumb, Thumb(c, mine.stroke), null, 0,
-                    cost + travel(mine.key, c) + (if (same) 0f else TAP_DURING * s.taps), longer)
+                val hop = hopSquared(mine.key, c)
+                add(mine.stroke, cost + if (same) HOP * hop else HOP_BETWEEN * hop + WAIT * s.run, longer)
             }
             plans = next
         }
         return plans.values.minByOrNull { it.cost }!!.strokes
     }
 
-    private fun reach(c: Char, thumb: Int): Float {
-        val x = PLACES.getValue(c).first
-        return REACH * maxOf(0f, if (thumb == 0) x - MIDDLE else MIDDLE - x)
-    }
+    private fun square(x: Float) = x * x
 
-    private fun travel(a: Char, b: Char): Float {
+    /** How far [c] is past the middle for this thumb; less than 0 on its own side. */
+    private fun past(c: Char, thumb: Int): Float =
+        (PLACES.getValue(c).first - MIDDLE) * (if (thumb == 0) 1 else -1)
+
+    private fun hopSquared(a: Char, b: Char): Float {
         val (ax, ay) = PLACES.getValue(a)
         val (bx, by) = PLACES.getValue(b)
-        return TRAVEL * hypot(ax - bx, ay - by)
+        return square(ax - bx) + square(ay - by)
     }
 
-    /** "Left taps c, right swipes h-o-i-o while left taps r, z". */
+    /** "Left taps c, right swipes h-o-i-o while left taps r, z"; "left swipes w-a while right swipes h-t". */
     fun describe(strokes: List<Stroke>): String {
         val told = HashSet<Stroke>()
         return strokes.mapNotNull { s ->
             if (!told.add(s)) return@mapNotNull null
-            val during = strokes.filter { !it.isSwipe && it.at[0] > s.at.first() && it.at[0] < s.at.last() }
+            val during = strokes.filter { it !in told && it.at[0] > s.at.first() && it.at[0] < s.at.last() }
             told.addAll(during)
-            say(s) + if (during.isEmpty()) "" else
-                " while " + thumb(during[0]) + " taps " + during.joinToString(", ") { it.keys }
+            say(s) + if (during.isEmpty()) "" else " while " + if (during.none { it.isSwipe })
+                thumb(during[0]) + " taps " + during.joinToString(", ") { it.keys } else during.joinToString(" and ") { say(it) }
         }.joinToString(", ").replaceFirstChar { it.uppercaseChar() }
     }
 
