@@ -23,6 +23,7 @@ class SuggestionBlacklist(val settings: Settings, val context: Context, val life
     )
 
     fun init() {
+        latest = this
         lifecycleScope.launch {
             context.getSettingFlow(SUGGESTION_BLACKLIST).collect { value ->
                 userBlacklistedWords = value
@@ -31,6 +32,20 @@ class SuggestionBlacklist(val settings: Settings, val context: Context, val life
     }
 
     companion object {
+        /** The running keyboard's blacklist, for spaceless typing, which does not use FUTO's suggestions. */
+        @Volatile
+        private var latest: SuggestionBlacklist? = null
+
+        /**
+         * True when the user blocked [word], in any capitals, or a word filter setting blocks it.
+         * Spaceless typing must not read strokes as such a word.
+         */
+        @JvmStatic
+        fun isBlocked(word: String): Boolean {
+            val b = latest ?: return false
+            return getCapitalVariants(word).any { !b.isWordOk(it) }
+        }
+
         @JvmStatic
         suspend fun addToBlacklistSetting(context: Context, word: String) {
             context.dataStore.edit {

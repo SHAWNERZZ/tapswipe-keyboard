@@ -167,9 +167,21 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         return (if (llr < 0f && GAP_WEIGHT_JOIN > 0f) GAP_WEIGHT_JOIN else GAP_WEIGHT) * llr
     }
 
-    override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
+    /** Whether each word read so far is blocked: the search asks about the same words many times. */
+    private val blocked = HashMap<String, Boolean>()
+
+    /**
+     * The readings of groups [from] until [to], best first, without words the user or a setting
+     * blocks. Only here: a blocked word may still be the stem of an allowed one ([withSuffix]).
+     */
+    override fun words(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> =
+        allWords(from, to, context)
+            .filterNot { (w, _) -> blocked.getOrPut(w) { org.futo.inputmethod.latin.SuggestionBlacklist.isBlocked(w) } }
+            .also { lastWords["$from:$to"] = it }
+
+    private fun allWords(from: Int, to: Int, context: List<String>): List<Pair<String, Float>> {
         val ws = withSuffix(from, to, context, withCompounds(from, to, context, raw(from, to, context)))
-        return (if (to == stripEnd) stripped(from, ws) else ws).also { lastWords["$from:$to"] = it }
+        return if (to == stripEnd) stripped(from, ws) else ws
     }
 
     /** The last words read for groups [from] until [to], with any context; for the learner's margin. */
@@ -194,7 +206,7 @@ class TapSwipeStreamScorer(private val dict: SwipeDecoderDictionary) : TapSwipeS
         // The s ends the word: a pause before it must not count as a word edge against it.
         val pause = maxOf(0f, edgeBonus(stemTo))
         val add = ArrayList<Pair<String, Float>>()
-        for ((w, sc0) in words(from, stemTo, context).take(SUFFIX_STEMS)) {
+        for ((w, sc0) in allWords(from, stemTo, context).take(SUFFIX_STEMS)) {
             val sc = sc0 + pause + SUFFIX_BONUS
             if (w.isEmpty() || w.endsWith("'") || w.endsWith("'s")) continue
             val form = if (possessive) "$w's" else "${w}s"
