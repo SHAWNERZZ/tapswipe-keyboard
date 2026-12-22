@@ -1168,5 +1168,6 @@ with a clear answer ("town" and "happy" differ).
 
 - Read back on the emulator, on the 43 common words where the two models differ: 39 right with each.
 - Strokes per word on the recorded words: 2.18, was 2.30.
-- Rejected: a cost by plain distance. No setting gave all four words: long hops must cost much more than
-  short ones. Also rejected: a list of words with fixed answers.
+- Rejected: a cost by plain distance. With one cost for all hops it gave the four words but cut long single
+  swipes ("great" lost its t). With a lower cost for a swipe nothing interrupts, "what" became w-a-t and h.
+  Also rejected: a list of words with fixed answers.
