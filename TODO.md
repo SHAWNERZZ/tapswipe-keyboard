@@ -5,6 +5,28 @@ drop a task. Date each Done entry.
 
 ## Now
 
+Asked 2026-12-21, in this order:
+
+1. **Suggestion strip revamp**, closer to the original Nintype strip. Waiting on the user's
+   definition; do not design or build before it. When it comes, write the design in `docs/` and
+   confirm it first.
+2. **One Peck choice, not two** (part of 1). Keep the full run of taps, drop the short one (the last
+   tapped word). The user puts a space before a Peck word, so the short one is redundant and
+   confusing. The run already ends at a space or a swipe. Replaces the 2026-12-12 decision to offer
+   both; log it. Update the cases that use the short choice.
+3. **Tutorial and setup.**
+   - Tutorial: teaches taps and swipes in one word, spaceless typing, backspace, Shift, Peck mode and
+     the strip. Shown on first use, and reachable from TapSwipe settings. Write the strip lesson
+     after 1 is done.
+   - Setup button: applies the user's recommended settings in one tap. Show what will change before
+     it applies, and offer an undo.
+   - Needs from the user: the list of recommended settings. The settings export can give a first
+     draft; it is private, so copy only setting names and values the user approves.
+
+Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
+are dropped as stray taps. Decide with the strip design.
+Release v0.10.0: notes are drafted. Ask the user whether it waits for the three items above.
+
 - **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
   first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->
   526. Fixed: lone tap read as a neighbour word ("a" for s), long-press
@@ -26,11 +48,6 @@ drop a task. Date each Done entry.
 - Phone test of the personal bonus: "because" and "another" in real use.
 - Possible: forget or edit a learned word from the "Learned from your
   typing" screen. Needs to go through the running keyboard.
-- Ask the user: push `dev` and release v0.9.1? `dev` is 41 commits ahead
-  of GitHub since v0.9.0 (2026-11-14). The main new work is spaceless
-  typing, which replaced the old automatic spacing. Confirm with the user
-  before any push or release.
-
 - Phone use of the current dev APK with spaceless typing: two-thumb words
   ("its", "should", "different"), the Peck key for words the dictionary
   lacks, backspace taking back a stroke, the suggestion strip, and
@@ -63,12 +80,6 @@ drop a task. Date each Done entry.
   rules failed on 1.3 to 1.6 s pauses between words, so look only at
   gaps inside a tap run. Offline first; no keyboard change until it
   separates cleanly.
-- **First-run tutorial** (asked 2026-11-14), like the original Nintype's:
-  a walkthrough page for the TapSwipe input model (taps and swipes in one
-  word, peck mode, backspace) and one for spaceless typing (type with no
-  spaces, the words stay open, backspace takes back a stroke, the Peck
-  key, the suggestion strip). Shown on first use, and reachable from
-  TapSwipe settings.
 
 Ordered by what the user is likely to hit most.
 
@@ -107,6 +118,8 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-12-21: Release notes for v0.10.0 cut to a short changelog; bugs v0.9.0 never had removed.
 
 - 2026-12-21: One or two tapped letters that read as no word get a Peck choice at once ("b", "hm").
 
