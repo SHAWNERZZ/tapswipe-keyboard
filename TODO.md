@@ -130,6 +130,7 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Strip: an earlier word can be swapped without a tap on it first, also in Compose apps.
 - 2026-12-22: Word menu on a hold: Strength, Less, More, Reset, Never suggest, first "Show me how".
 - 2026-12-22: Strip: a word no longer sticks off its row after a quick swipe; the Peck reading goes when
   the word is finished.

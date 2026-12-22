@@ -138,9 +138,7 @@ object TapSwipeWordStrip {
         val il = InputLogic.latest()
         // The strokes of a word the user rolls away are no evidence for its key positions.
         TapSwipeSpaceless.dropReopen(edit?.old?.split(' ') ?: emptyList())
-        // One batch: the field reports the cursor once, not at every step to an older word and back.
-        val done = edit != null && il != null && TapSwipeSpaceless.inBatch {
-            il.spacelessReplace(edit.start, edit.end, edit.old, edit.text, cursor) }
+        val done = edit != null && il != null && il.spacelessReplace(edit.start, edit.end, edit.old, edit.text, cursor)
         if (edit == null || !done) {
             publish()
             return false

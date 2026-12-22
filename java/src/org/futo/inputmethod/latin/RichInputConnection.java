@@ -696,6 +696,42 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return reloadTextCache();
     }
 
+    /**
+     * Replaces [old], at [start] in the field, with [text], and leaves the cursor, now at [cursor], at
+     * [back]. False, with nothing changed, when the field does not read [old] there.
+     *
+     * One batch, so the app reports the cursor once. Many apps (every Jetpack Compose field) apply a
+     * batch only at its end and answer with the old text until then. So this checks the text before
+     * the batch, reads nothing inside it, and reads the field again after it.
+     */
+    public boolean replaceText(final int start, final String old, final String text,
+            final int cursor, final int back) {
+        finishComposingText();
+        mExpectedSelStart = cursor;
+        mExpectedSelEnd = cursor;
+        if (!reloadTextCache() || !isConnected()) return false;
+        final int end = start + old.length();
+        final int from = Math.min(start, cursor);
+        final CharSequence before = getTextBeforeCursor(cursor - from, 0);
+        final CharSequence after = end > cursor ? getTextAfterCursor(end - cursor, 0) : "";
+        if (before == null || after == null || before.length() != cursor - from
+                || !(before.toString() + after).startsWith(old, start - from)) return false;
+        mIC.beginBatchEdit();
+        try {
+            if (cursor != end) mIC.setSelection(end, end);
+            mIC.deleteSurroundingText(old.length(), 0);
+            mIC.commitText(text, 1);
+            send();
+            if (back != start + text.length()) mIC.setSelection(back, back);
+        } finally {
+            mIC.endBatchEdit();
+        }
+        mExpectedSelStart = back;
+        mExpectedSelEnd = back;
+        reloadTextCache();
+        return true;
+    }
+
     public void commitCorrection(final CorrectionInfo correctionInfo) {
         if (DEBUG_BATCH_NESTING) checkBatchEdit();
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();

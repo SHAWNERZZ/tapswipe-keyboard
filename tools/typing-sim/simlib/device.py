@@ -81,9 +81,17 @@ class Device:
         self.set_ime()
         return done
 
+    # The kind of text field to type into: "" (Android's own) or "compose".
+    field = ""
+
     def start_target(self, run_id: str, nolearn: bool = False) -> None:
         # A fresh activity per run, so each run gets its own recording. The keyboard process stays.
-        self.sh(f"am start -W --activity-clear-task -n {TARGET} --es id {run_id}" + (" --ez nolearn true" if nolearn else ""))
+        self.sh(f"am start -W --activity-clear-task -n {TARGET} --es id {run_id}" + (" --ez nolearn true" if nolearn else "")
+                + (f" --es field {self.field}" if self.field else ""))
+        if self.field:
+            # A request for the keyboard gets lost while the keyboard process starts; a tap does not.
+            time.sleep(2.5)
+            self.sh("input tap 500 150")
 
     def set_field_text(self, run_id: str, text: str) -> None:
         """Replaces the test field's text, keeping the activity, its recording, and the keyboard."""

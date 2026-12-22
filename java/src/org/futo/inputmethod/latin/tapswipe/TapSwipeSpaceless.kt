@@ -252,12 +252,6 @@ object TapSwipeSpaceless {
         if (stretchOpen) commitStretch(forStrip = true)
     }
 
-    internal fun inBatch(change: () -> Boolean): Boolean {
-        val ic = ime()?.currentInputConnection ?: return change()
-        ic.beginBatchEdit()
-        return try { change() } finally { ic.endBatchEdit() }
-    }
-
     /** Moves the cursor as a tap in the text does; the field reports it back like one. */
     internal fun moveCursor(to: Int) {
         ime()?.currentInputConnection?.setSelection(to, to)

@@ -4,7 +4,10 @@ The state machine in TapSwipeSpaceless (commit, reopen, backspace, the s rule, S
 needs a running keyboard, so unit tests cannot reach it. Run with the emulator up and the current
 build installed (`pipenv run python sim.py emulator ready`):
 
-    pipenv run python spaceless_cases.py [NAME_FILTER[,NAME_FILTER...]] [--strip] [--seed=N]
+    pipenv run python spaceless_cases.py [NAME_FILTER[,NAME_FILTER...]] [--strip] [--seed=N] [--field=compose]
+
+Start from a clean emulator (sim.py emulator stop, ready). The keyboard learns from every run: after
+many, it reads "plan b" as a phrase. "menu never" leaves "book" blocked until the settings are set again.
 
 Each case is a list of steps:
     word      swipe the word (one letter: a tap), 250 ms after the last stroke
@@ -152,6 +155,7 @@ PKG = "org.futo.inputmethod.latin.unstable"
 def main():
     only = next((a for a in sys.argv[1:] if not a.startswith("--")), "")
     dev = Device()
+    dev.field = next((a[8:] for a in sys.argv if a.startswith("--field=")), "")
     run_id = f"spaceless-cases-{time.strftime('%H%M%S')}"
     sess = Session(dev, run_id, finger.FingerParams())
     L = sess.layout
@@ -207,6 +211,9 @@ def main():
             continue
         if checks.get("blocklist") and "--blocklist" not in sys.argv:
             print(f"skip {name}: block \"dog\" and \"house\" in the settings, then run with --blocklist")
+            continue
+        if checks.get("nolearn") and dev.field:
+            print(f"skip {name}: only Android's own field can be incognito here")
             continue
         if checks.get("nolearn", False) != incognito:
             incognito = not incognito

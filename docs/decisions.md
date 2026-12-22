@@ -1139,3 +1139,11 @@ offensive-words and slur settings block. Before, it typed them. Peck still types
 Each finger move started a coroutine that moved the word. One that ran late cancelled the slide back, and the
 word stayed between rows (1 of 24 quick flicks on the emulator; 0 of 72 after). The position is now set
 directly, and one job slides it back.
+
+## 2026-12-22. Strip: no reading inside a batch of edits
+
+A swipe on an earlier word moved the cursor, read the text back to check it, and then replaced it, all in
+one batch. A Jetpack Compose field applies a batch only at its end, so the check read the old place and
+refused the swipe. `RichInputConnection.replaceText` now checks before the batch and reads again after it.
+Rejected: no batch at all. The app would then report every cursor step, and the strip would jump.
+The typing test has a Compose field for this (`spaceless_cases.py --field=compose`).

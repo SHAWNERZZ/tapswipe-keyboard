@@ -1706,23 +1706,7 @@ public final class InputLogic {
         }
         final int by = text.length() - old.length();
         final int back = cursor >= end ? cursor + by : cursor <= start ? cursor : start + text.length();
-        boolean ok = true;
-        mConnection.beginBatchEdit();
-        mConnection.finishComposingText();
-        if (cursor != end) ok = mConnection.setSelection(end, end);
-        final CharSequence before = ok ? mConnection.getTextBeforeCursor(old.length(), 0) : null;
-        ok = before != null && old.contentEquals(before);
-        if (ok) {
-            mConnection.deleteTextBeforeCursor(old.length());
-            mConnection.commitText(text, 1);
-            mConnection.send();
-            if (back != start + text.length()) mConnection.setSelection(back, back);
-        } else if (cursor != end) {
-            mConnection.setSelection(cursor, cursor);
-        }
-        mConnection.endBatchEdit();
-        mConnection.send();
-        return ok;
+        return mConnection.replaceText(start, old, text, cursor, back);
     }
 
     /** The word history strip took [word], after [prev], out of the text: it gives its use back. */
