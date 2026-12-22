@@ -59,6 +59,10 @@ CASES = [
     # No short choice here ("on" is a word), so the long choice takes the left slot.
     ("peck 20 letters", " ".join(f"+{c}@150" for c in "internationalization") + " !left",
      "Internationalization"),
+    # Taps that read as no word are still offered as typed.
+    ("peck one letter", "+b !=b", "B"),
+    ("peck two letters", "+h +m@200 !=hm", "Hm"),
+    ("peck letter after commit", "plan _ +x !=x and", "Plan x and"),
     ("peck pick", "plan +b@350 !left", "Plan b"),
     # Space commits; a backspace reopens the words and takes off the space; another removes "cat".
     ("reopen", "the cat _ < <", "The"),
@@ -143,7 +147,10 @@ def main():
                 play([finger.Stroke("tap", "", [(i * 50, k.cx, k.cy) for i in range(15)])], 1.5)
                 continue
             if w.startswith("!="):
-                at = [c.lower() for c in choices()].index(w[2:].lower()) if w[2:].lower() in map(str.lower, choices()) else 0
+                if w[2:].lower() not in [c.lower() for c in choices()]:
+                    print(f"     {w[2:]!r} is not on the strip: {choices()}")
+                    continue
+                at = [c.lower() for c in choices()].index(w[2:].lower())
                 dev.sh(f"input tap {(540, 256, 824)[at]} 1575")
                 time.sleep(1.5)
                 continue

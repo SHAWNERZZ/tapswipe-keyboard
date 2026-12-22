@@ -108,6 +108,8 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-21: One or two tapped letters that read as no word get a Peck choice at once ("b", "hm").
+
 - 2026-12-21: Second outside review, 12 findings fixed: learning of the open words, Shift on Peck
   choices, a late reading cancelling Shift, the second strip tap, a dead backspace, typed text in the
   system log. See docs/decisions.md.

@@ -26,7 +26,8 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **Double letters.** Two strokes on one key in a row read as a double letter: tap then tap, tap
   then a swipe from that key, a swipe ending on it then a tap, or two swipes meeting on it ("soon",
   "apples", "funniest"). A swipe that ends a little off the key still counts.
-- **A lone tap means its own letter.** A tap that is not part of a word is not silently dropped.
+- **A lone tap means its own letter.** Taps that form no word ("b", "hm") are offered in the
+  suggestion strip as typed. Unpicked, they are treated as stray taps.
 - **Contractions.** A swipe through the apostrophe key reads "I'm", "it's", "I'll", "don't",
   "we're" and "can't".
 - **Closed compounds.** "anything", "because" and "today" win over their split; "anymore", "into"
@@ -166,7 +167,7 @@ Everything since v0.9.0 (2026-11-14), 58 changes.
 - **Stream lab** (`tools/typing-sim/stream_lab.py`): replays recordings through the keyboard's own
   scorer on an emulator, group by group as the keyboard reads (`--live`). `lab_all.sh` scores all
   recordings: 959 of 1045 first-try words (91.8%) over 9 recordings.
-- **`spaceless_cases.py`:** 32 emulator cases with the text each must leave (the s rule, Shift,
+- **`spaceless_cases.py`:** 35 emulator cases with the text each must leave (the s rule, Shift,
   caps lock, Peck picks, reopen, learning and forgetting).
 - **`log_privacy.py`:** types with logging off and searches the system log for the typed words.
 - **`word_fates.py`, `late_changes.py`:** count words that change after you type past them.

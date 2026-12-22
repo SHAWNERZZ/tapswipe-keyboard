@@ -1087,3 +1087,12 @@ A fresh reviewer read the code since v0.9.0. All 12 findings held up in the code
 
 Tests: new cases in `spaceless_cases.py`, run on the old build first to check that they catch the
 bugs. A name hides a lost Shift ("Sarah"), because the decoder capitalizes names; the case uses "house".
+
+## 2026-12-21. Taps that read as no word get a Peck choice
+
+User report: one or two tapped letters got no Peck choice until about the third. At the start of a
+stretch the search drops taps that form no word ("b", "hm") as strays, and the choices were built
+only when the reading had a word. Now such taps are offered as typed, in the middle slot.
+
+- Rejected: showing the letters in the text as well. A brushed key would then stay in the text at
+  the next space or punctuation. Open question for the user: a space still drops unpicked letters.
