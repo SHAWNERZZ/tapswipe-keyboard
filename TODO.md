@@ -7,8 +7,8 @@ drop a task. Date each Done entry.
 
 Asked 2026-12-21, in this order:
 
-1. **Suggestion strip revamp: a word history.** Defined by the user 2026-12-21. Next: answer the open
-   questions, write the design in `docs/`, confirm it, then build. Inspired by Nintype, not a copy.
+1. **Suggestion strip revamp: a word history.** Defined by the user 2026-12-21. Design and mockup:
+   `docs/strip/`. Next: the user confirms it and picks a menu style, then build in its order of work. Inspired by Nintype, not a copy.
    - A setting replaces the FUTO strip with the new one. The strip is taller.
    - It shows the words typed. The newest is at the far right; committed words move left.
    - Each word has two other readings, one above and one below. A swipe up or down on a word swaps
@@ -31,6 +31,9 @@ Asked 2026-12-21, in this order:
      it applies, and offer an undo.
    - Needs from the user: the list of recommended settings. The settings export can give a first
      draft; it is private, so copy only setting names and values the user approves.
+
+Before v0.10.0: spaceless typing ignores the blocked-words list and the offensive-words setting (found
+in the code 2026-12-21, not tested yet). Test, then make the scorer check both.
 
 Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
 are dropped as stray taps. Decide with the strip design.

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Word history strip mockup</title>
+<style>
+:root{--bg:#101114;--panel:#17191e;--key:#22252c;--text:#eceef2;--dim:#868c99;--line:#2c3039;--l:#5cc8ff;--r:#ffb454;--acc:#a9b8ff;--bad:#ff7d7d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:430px;margin:0 auto;padding:18px 0 40px}h1{font-size:20px;margin:0 16px 4px}p{margin:0 16px 14px;color:var(--dim);font-size:14px}
+.row{display:flex;gap:8px;margin:0 16px 12px;flex-wrap:wrap}button{font:inherit;font-size:14px;color:var(--text);background:var(--key);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}button:focus-visible{outline:2px solid var(--acc)}
+#field{margin:0 16px 14px;min-height:74px;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:17px}
+#kb{position:relative;background:var(--panel);user-select:none;-webkit-user-select:none}
+#strip{height:76px;display:flex;align-items:stretch;border-bottom:1px solid var(--line);touch-action:none}
+.end{width:44px;display:grid;place-items:center;color:var(--dim);font-size:19px;flex:none}
+#words{flex:1;min-width:0;display:flex;justify-content:flex-end;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 34px)}
+.w{flex:none;padding:0 9px;height:76px;position:relative;cursor:grab;touch-action:none;transition:transform .18s;text-align:center}
+.w>span{display:block;height:25px;line-height:25px;white-space:nowrap;font-size:15px;color:var(--dim)}.w>span:nth-child(2){font-size:19px;color:var(--text)}
+.w.new>span:nth-child(2){color:var(--acc)}.w.cover:after{content:"";position:absolute;left:4px;right:4px;bottom:0;height:3px;background:var(--acc)}
+.w.in{animation:in .22s}@keyframes in{from{transform:translateX(40px);opacity:0}}
+#keys{position:relative;padding:8px 4px 10px}.kr{display:flex;justify-content:center}.k{width:10%;height:46px;display:grid;place-items:center;font-size:19px}.k i{font-style:normal;width:88%;height:40px;background:var(--key);border-radius:7px;display:grid;place-items:center}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#menu{position:absolute;left:12px;right:12px;top:84px;background:#0b0c0f;border:1px solid var(--line);border-radius:16px;padding:14px;z-index:3;box-shadow:0 10px 34px #000a}#menu[hidden]{display:none}
+#menu h2{margin:0;font-size:22px}#menu small{color:var(--dim);font-size:14px}.acts{display:flex;gap:8px;margin-top:12px}.acts button{flex:1;padding:9px 4px}
+input[type=range]{width:100%;accent-color:var(--acc);margin:14px 0 2px;height:28px}.lab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}.lab b{color:var(--acc)}.bad{color:var(--bad)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<h1>Word history strip</h1>
+<p>Swipe a word up or down to swap it. Hold a word for its menu. The readings are examples.</p>
+<div class="row"><button id="next">Type next word</button><button id="peck">Tap c-h-o-r-i-z-o</button><button id="reset">Start over</button></div>
+<div id="field" aria-live="polite"></div>
+<div id="kb"><div id="strip"><div class="end">☰</div><div id="words"></div><div class="end"><svg viewBox="0 0 24 24" style="position:static;width:20px;height:20px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div></div><div id="keys"></div><div id="menu" hidden></div></div>
+<p style="margin-top:16px">Menu style:</p><div class="row" id="styles"></div>
+<p id="note"></p>
+</main><script>
+const $=s=>document.querySelector(s),X='⊕ ';
+const START=[['This','thus','Thai'],['is','os','ia'],['a','s','z'],['test','rest','text'],['but','buy','bit']];
+const MORE=[['we','are','me'],['should','shield','sold'],['meet','met','melt'],['after','alter','offer'],['lunch','launch','lynch']];
+let H,more,level={},style='A',seen=0;
+const mk=(a,o={})=>({w:a[0],up:a[1]||'',dn:a[2]||'',...o});
+function reset(){H=START.map(a=>mk(a));more=0;seen=H.length;draw()}
+function draw(){$('#field').textContent=H.map(h=>h.w.replace(X,'')).join(' ');const c=$('#words');c.innerHTML='';
+ const last=H[H.length-1],cover=last&&last.covers||0;
+ H.forEach((h,i)=>{const d=document.createElement('div');d.className='w'+(i==H.length-1?' new':'')+(cover&&i>=H.length-cover?' cover':'')+(i>=seen?' in':'');
+  for(const t of[h.up,h.w,h.dn]){const s=document.createElement('span');s.textContent=t||'\u00a0';d.append(s)}drag(d,i);c.append(d)});seen=H.length}
+function swap(i,dir){const h=H[i],k=dir<0?'dn':'up',n=h[k];if(!n)return;
+ if(n.startsWith(X)&&h.covers){const old=H.splice(H.length-h.covers,h.covers);H.push({w:n,up:old.map(o=>o.w).join(' '),dn:'',old});}
+ else if(h.old&&k=='up'){H.splice(i,1,...h.old)}
+ else{h[k]=h.w;h.w=n}seen=H.length;draw()}
+function drag(d,i){let y0,t,held;d.onpointerdown=e=>{y0=e.clientY;held=false;d.setPointerCapture(e.pointerId);t=setTimeout(()=>{held=true;menu(i)},450)};
+ d.onpointermove=e=>{if(y0==null||held)return;const y=e.clientY-y0;if(Math.abs(y)>6)clearTimeout(t);d.style.transition='none';d.style.transform=`translateY(${Math.max(-25,Math.min(25,y))}px)`};
+ d.onpointerup=d.onpointercancel=e=>{clearTimeout(t);const y=e.clientY-y0;y0=null;d.style.transition='';d.style.transform='';if(!held&&e.type=='pointerup'&&Math.abs(y)>14)swap(i,y)}}
+const N=['Never','Less','Normal','More'];
+function menu(i){const w=H[i].w.replace(X,''),m=$('#menu'),n=(w.length*7)%31;m.hidden=false;const l=level[w]??2;
+ const info=H[i].w.startsWith(X)?'New word. You taught this.':`Typed ${n+1} times`;
+ const how='<button data-a="how">Show me how</button><button data-a="close">Close</button>';
+ let b='';if(style=='A')b=`<input type="range" min="0" max="3" value="${l}" aria-label="How often to suggest"><div class="lab">${N.map((x,k)=>k==l?`<b>${x}</b>`:`<span>${x}</span>`).join('')}</div><div class="acts">${how}</div>`;
+ if(style=='B')b=`<br><small>Suggested: ${N[l].toLowerCase()}</small><div class="acts"><button data-l="3">More</button><button data-l="1">Less</button><button data-l="0" class="bad">Never suggest</button></div><div class="acts">${how}</div>`;
+ if(style=='C')b=`<div class="acts"><button data-l="3" aria-label="More">▲</button><button data-l="1" aria-label="Less">▼</button><button data-l="0" class="bad" aria-label="Never">⊘</button><button data-a="how" aria-label="Show me how">?</button><button data-a="close" aria-label="Close">✕</button></div>`;
+ m.innerHTML=`<h2></h2><small>${info}</small>${b}`;m.querySelector('h2').textContent=w;
+ const set=v=>{level[w]=+v;menu(i)};const r=m.querySelector('input');if(r)r.onchange=()=>set(r.value);
+ m.querySelectorAll('[data-l]').forEach(x=>x.onclick=()=>set(x.dataset.l==level[w]?2:x.dataset.l));
+ m.querySelector('[data-a=close]').onclick=()=>m.hidden=true;m.querySelector('[data-a=how]').onclick=()=>{m.hidden=true;how_(w)}}
+$('#keys').innerHTML=['qwertyuiop','asdfghjkl','zxcvbnm'].map(r=>`<div class="kr">${[...r].map(c=>`<div class="k" id="k-${c}"><i>${c}</i></div>`).join('')}</div>`).join('')+'<svg></svg>';
+let run=0;async function how_(w){const id=++run,svg=$('#keys svg'),L='qwertasdfgzxcvb',b=$('#keys').getBoundingClientRect();svg.innerHTML='';const g=[];
+ for(const c of w.toLowerCase()){if(!/[a-z]/.test(c))continue;const s=L.includes(c)?'l':'r',p=g[g.length-1];if(p&&p.s==s&&p.c[p.c.length-1]!=c)p.c.push(c);else g.push({s,c:[c]})}
+ $('#note').textContent=g.map(x=>(x.s=='l'?'Left':'Right')+(x.c.length>1?' swipes ':' taps ')+x.c.join('-')).join(', then ')+'.';
+ for(const x of g){const col=`var(--${x.s})`,P=x.c.map(c=>{const r=$('#k-'+c).getBoundingClientRect();return[r.x-b.x+r.width/2,r.y-b.y+r.height/2]});
+  const e=document.createElementNS('http://www.w3.org/2000/svg',P.length>1?'polyline':'circle');
+  if(P.length>1){e.setAttribute('points',P.join(' '));e.setAttribute('style',`fill:none;stroke:${col};stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.85`);svg.append(e);const n=e.getTotalLength();e.style.strokeDasharray=n;e.animate([{strokeDashoffset:n},{strokeDashoffset:0}],{duration:250*P.length})}
+  else{e.setAttribute('cx',P[0][0]);e.setAttribute('cy',P[0][1]);e.setAttribute('r',15);e.setAttribute('style',`fill:${col};opacity:.75`);svg.append(e)}
+  await new Promise(r=>setTimeout(r,250*P.length+120));if(id!=run)return}
+ setTimeout(()=>{if(id==run)svg.innerHTML=''},2500)}
+$('#styles').innerHTML=[['A','A. Slider'],['B','B. Buttons'],['C','C. Icons']].map(([k,t])=>`<button data-s="${k}" aria-pressed="${k==style}">${t}</button>`).join('');
+$('#styles').onclick=e=>{const s=e.target.dataset.s;if(!s)return;style=s;document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s));menu(H.length-1)};
+$('#next').onclick=()=>{H.forEach(h=>{delete h.covers});H.push(mk(MORE[more++%MORE.length]));draw()};
+$('#peck').onclick=()=>{H.push(mk(['or','of','it']),mk(['I','','']),mk(['do','so',X+'chorizo'],{covers:3}));draw()};
+$('#reset').onclick=()=>{$('#menu').hidden=true;reset()};reset();
+</script></body></html>
