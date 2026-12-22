@@ -5,38 +5,16 @@ drop a task. Date each Done entry.
 
 ## Now
 
-Asked 2026-12-21, in this order:
-
-1. **Suggestion strip revamp: a word history.** Confirmed by the user 2026-12-21. Design, mockup and
-   order of work: `docs/strip/`. Step 1 (strip, roller, tap) is built, off by default: **Word history
-   strip** in the TapSwipe settings. The word menu (step 3) and a first "Show me how" are built too.
-   Next: the user tries the menu, then step 2 (one Peck choice in the old strip, remove the pin setting).
-   Open: check the size of one vote (1 point of score) against the recordings; does the settings
-   export hold the votes (`tapswipe_word_votes`)?
-   - A setting replaces the FUTO strip with the new one. The strip is taller.
-   - It shows the words typed. The newest is at the far right; committed words move left.
-   - Each word is a roller of up to three readings; swipes turn it and loop.
-   - The Peck reading is one of the variants, with the crosshair, on the far-right word. When the
-     taps read as several words, picking it replaces all of them, in the text and in the strip.
-     Test how this looks.
-   - Holding a word opens a small menu: its score, upvote, downvote, delete, and a "?" that shows
-     how to type the word with taps and swipes, both thumbs. Redesign the menu; Nintype's dots for
-     learning levels are not intuitive. Explore ideas.
-2. **One Peck choice, not two** (part of 1). Keep the full run of taps, drop the short one (the last
-   tapped word). Replaces the 2026-12-12 decision to offer both; log it. Also remove **Pin Peck mode
-   to the toolbar**: the tutorial teaches the flick down on the space bar.
-3. **Tutorial and setup.**
-   - Tutorial: teaches taps and swipes in one word, spaceless typing, backspace, Shift, Peck mode and
-     the strip. Shown on first use, and reachable from TapSwipe settings. Write the strip lesson
-     after 1 is done. Reuse the "?" demo of how to type a word.
-   - Setup button: applies the user's recommended settings in one tap. Show what will change before
-     it applies, and offer an undo.
-   - Needs from the user: the list of recommended settings. The settings export can give a first
-     draft; it is private, so copy only setting names and values the user approves.
+1. **v0.10.0 waits for the user** (2026-12-22). Everything asked on 2026-12-21 is built: the word history
+   strip, one Peck choice, the tour (**Learn TapSwipe**). The user tries the tour, then says whether to release.
+   Ask before any push or release.
+   - With the release: `README.md` still describes v0.9.0 (auto spacing, the pin setting). Rewrite its setup and features.
+   - Open: check the size of one vote (1 point of score) against the recordings; does the settings
+     export hold the votes (`tapswipe_word_votes`)?
+   - Later: the strip follows the cursor when it slides on the space bar.
 
 Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
 are dropped as stray taps. Decide with the strip design.
-Release v0.10.0 waits for the three items above (user, 2026-12-21). Add them to the notes.
 
 - **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
   first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->
@@ -130,6 +108,8 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Tour for new users: shows, asks about and teaches each feature. Test: `tools/typing-sim/tour_cases.py`.
+- 2026-12-22: One Peck choice in the suggestion strip; the pin setting is gone.
 - 2026-12-22: Show me how: arrows, the way back beside the way there, and a practice step.
 - 2026-12-22: Show me how: short swipes of one thumb join into one.
 - 2026-12-22: Show me how: both thumbs may swipe at once; two strokes for a whole word are preferred.

@@ -1189,3 +1189,28 @@ On the emulator, 15 words three times each: 45 of 45 read right, 39 before.
 - A mistake starts the whole word again, so a finished try is one whole right try. Rejected: only the
   wrong stroke again.
 - The round at typing speed is gone: the user now types the word instead.
+
+## 2026-12-22. One Peck choice in the suggestion strip, and no pin setting
+
+Replaces the 2026-12-12 choice to offer two. The left slot now holds every tap back to the last swipe, as
+typed, up to 32. The right slot always shows another reading. The word history strip does the same.
+
+- Rejected: keep the short choice (the last tapped word) as well. Two crosshairs look alike, and the user
+  has to read both.
+- Taps the search gave to a swiped word now count too ("some" and a tapped "ch" read as "speech").
+- **Pin Peck mode to the toolbar** is gone: the tour teaches the flick down on the space bar. A button
+  already pinned stays, and the toolbar's own editor can still pin it.
+
+## 2026-12-22. A tour that asks about each feature
+
+The settings open it once for a new user (TapSwipe off). Each feature has a page with an animation, what it
+is and why to turn it on. Yes turns it on and starts its lessons. No skips them. Order: `TapSwipeTour`.
+
+- Rejected: one page with ticks and one Apply button, with Undo. Built first, then replaced: a new user
+  cannot judge a list of names. The tour needs no Undo, as each page can turn its feature off.
+- The enter key's corners start empty and the user fills them in the tour. Rejected: preset signs.
+- The lessons run on the real keyboard in a field that asks for no learning. Rejected: a drawn keyboard. It
+  would not teach the real keys.
+- Master Mode is asked last and not recommended: a beginner needs the letters.
+- The backspace lesson lets the user type a word first. In a word the keyboard did not just type,
+  backspace takes one letter, so a ready-made text taught the wrong thing.

@@ -143,7 +143,7 @@ fun BoxScope.WordMenu(feedback: () -> Unit) {
 }
 
 /** For the emulator tests, which have to find a button on the screen. Off by default. */
-private fun Modifier.tagged(tag: String) = onGloballyPositioned {
+internal fun Modifier.tagged(tag: String) = onGloballyPositioned {
     if (TapSwipeDebug.logText) it.positionOnScreen().let { p ->
         Log.d("TapSwipeWordStrip", "button $tag ${p.x.roundToInt() + it.size.width / 2} ${p.y.roundToInt() + it.size.height / 2}") }
 }

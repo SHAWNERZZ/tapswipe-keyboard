@@ -3,6 +3,7 @@ package org.futo.inputmethod.latin.tapswipe
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +125,7 @@ object TapSwipeWordStrip {
     fun roll(chip: TapSwipeWordHistory.Chip, up: Boolean): Boolean {
         val was = chip.word ?: return false
         return change(was.start, was.text) { word -> word?.let { history.roll(it, up) } }
+            .also { if (it) rolled.intValue++ }
     }
 
     /**
@@ -218,9 +220,19 @@ object TapSwipeWordStrip {
      */
     data class Menu(val word: String, val count: Int, val steps: Int, val undo: Menu? = null,
                     val forget: Boolean = false, val banned: Boolean = false, val demo: Boolean = false,
+                    /** Only the demo, asked for by the tutorial: there is no menu to go back to. */
+                    internal val lesson: Boolean = false,
                     internal val start: Int = -1, internal val shown: String? = null)
 
     val menu = mutableStateOf<Menu?>(null)
+
+    /** For the tutorial: how many words the user typed as shown, and how many the user changed by a swipe. */
+    val practiced = mutableIntStateOf(0)
+    val rolled = mutableIntStateOf(0)
+
+    /** The tutorial: shows how to type [word] and lets the user practice it, without the menu. */
+    fun practice(word: String) { endMenu(); menu.value = Menu(word, 0, 0, demo = true, lesson = true) }
+    fun endPractice() { if (menu.value?.lesson == true) menu.value = null }
 
     /** The word Never replaced, and the reading it had, for Undo. */
     private var bannedWord: TapSwipeWordHistory.Word? = null
@@ -267,8 +279,8 @@ object TapSwipeWordStrip {
 
     fun showHow() { show(menu.value?.copy(demo = true)) }
     /** The user typed the word as shown: back to the keys. */
-    fun finishHow() = endMenu()
-    fun endHow() { show(menu.value?.copy(demo = false)) }
+    fun finishHow() { practiced.intValue++; endMenu() }
+    fun endHow() { if (menu.value?.lesson == true) endPractice() else show(menu.value?.copy(demo = false)) }
 
     /** Never suggest: the word is blocked, and the next best reading takes its place in the text. */
     fun ban() {

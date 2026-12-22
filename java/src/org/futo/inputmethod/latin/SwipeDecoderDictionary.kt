@@ -259,6 +259,9 @@ val LegacySwipeSetting = SettingsKey(booleanPreferencesKey("swipe_mode_legacy"),
  */
 val TapSwipeModeSetting = SettingsKey(booleanPreferencesKey("tapswipe_mode"), false)
 
+/** Whether the settings have opened the TapSwipe tour once, for a new user. */
+val TapSwipeIntroShownSetting = SettingsKey(booleanPreferencesKey("tapswipe_intro_shown"), false)
+
 /**
  * Median gap between taps, in milliseconds, at or above which a swipe-free word counts as
  * deliberately pecked rather than fluently typed. Below it the word is treated as ordinary typing

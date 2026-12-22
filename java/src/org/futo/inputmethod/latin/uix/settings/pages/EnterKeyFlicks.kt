@@ -223,16 +223,68 @@ private fun DialogRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** The eight directions around the enter key. A tap on one opens the choice of what it does. */
+@Composable
+fun EnterFlickGrid() {
+    val (stored, setStored) = useDataStore(TapSwipeEnterFlickMapSetting)
+    val assignment = remember(stored) { EnterFlicks.parse(stored, EnterFlickCatalog.KNOWN_IDS) }
+    var editing by remember { mutableStateOf<Direction?>(null) }
+
+    Column {
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            GRID.chunked(3).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { direction ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            DirectionCell(
+                                direction = direction,
+                                option = direction?.let {
+                                    EnterFlickCatalog.option(assignment[it])
+                                },
+                                enabled = true,
+                                onClick = { editing = direction }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = {
+                setStored(EnterFlicks.serialize(EnterFlicks.DEFAULTS))
+            }) { Text(stringResource(R.string.enter_flicks_reset)) }
+        }
+    }
+
+    editing?.let { direction ->
+        PickerDialog(
+            direction = direction,
+            current = EnterFlickCatalog.option(assignment[direction]),
+            onPick = { option ->
+                val updated = assignment.toMutableMap()
+                if (option == null) updated.remove(direction) else updated[direction] = option.id
+                setStored(EnterFlicks.serialize(updated))
+                editing = null
+            },
+            onDismiss = { editing = null }
+        )
+    }
+}
+
 @Composable
 fun EnterKeyFlicksScreen(navController: NavHostController? = null) {
     val enabled = useDataStoreValue(TapSwipeEnterFlicksSetting)
-    val (stored, setStored) = useDataStore(TapSwipeEnterFlickMapSetting)
     val hidePeriod = useDataStoreValue(TapSwipeHidePeriodKeySetting)
     val doubleSpacePeriod =
         useSharedPrefsBool(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, true).value
-
-    val assignment = remember(stored) { EnterFlicks.parse(stored, EnterFlickCatalog.KNOWN_IDS) }
-    var editing by remember { mutableStateOf<Direction?>(null) }
 
     Column(
         modifier = Modifier
@@ -260,37 +312,7 @@ fun EnterKeyFlicksScreen(navController: NavHostController? = null) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
-            Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                GRID.chunked(3).forEach { row ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { direction ->
-                            Box(modifier = Modifier.weight(1f)) {
-                                DirectionCell(
-                                    direction = direction,
-                                    option = direction?.let {
-                                        EnterFlickCatalog.option(assignment[it])
-                                    },
-                                    enabled = true,
-                                    onClick = { editing = direction }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = {
-                    setStored(EnterFlicks.serialize(EnterFlicks.DEFAULTS))
-                }) { Text(stringResource(R.string.enter_flicks_reset)) }
-            }
+            EnterFlickGrid()
 
             SettingToggleDataStore(
                 title = stringResource(R.string.enter_flicks_hide_period),
@@ -308,19 +330,5 @@ fun EnterKeyFlicksScreen(navController: NavHostController? = null) {
         }
 
         Spacer(Modifier.height(24.dp))
-    }
-
-    editing?.let { direction ->
-        PickerDialog(
-            direction = direction,
-            current = EnterFlickCatalog.option(assignment[direction]),
-            onPick = { option ->
-                val updated = assignment.toMutableMap()
-                if (option == null) updated.remove(direction) else updated[direction] = option.id
-                setStored(EnterFlicks.serialize(updated))
-                editing = null
-            },
-            onDismiss = { editing = null }
-        )
     }
 }

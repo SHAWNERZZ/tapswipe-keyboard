@@ -17,8 +17,8 @@ Each case is a list of steps:
     ^         tap Shift once (caps lock off)
     <         backspace
     _         space
-    !left     tap the strip's left slot (the short Peck choice)
-    !right    tap the strip's right slot (the long Peck choice)
+    !left     tap the strip's left slot (the Peck choice, when there is one)
+    !right    tap the strip's right slot
     !=word    tap the strip choice that reads word, in whichever slot it is
     ~word     Shift right after the last stroke, then the word, with no wait for the reading
     <h        hold backspace for 0.7 s
@@ -66,11 +66,10 @@ CASES = [
     ("caps lock one word", "this is ^^ urgent ^ now", "This is URGENT now"),
     ("caps lock two words", "^^ send it ^ today", "SEND IT today"),
     ("caps lock tapped", "^^ +o +k ^ thanks", "OK thanks"),
-    # Seven taps, no swipe: the long Peck choice must hold all of them, not only those after a
+    # Seven taps, no swipe: the Peck choice must hold all of them, not only those after a
     # frozen word ("izo", 2026-12-21).
-    ("peck long word", "+c@150 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !right", "Chorizo"),
-    ("peck long after swipe", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !right", "I like chorizo"),
-    # No short choice here ("on" is a word), so the long choice takes the left slot.
+    ("peck long word", "+c@150 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !left", "Chorizo"),
+    ("peck long after swipe", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !left", "I like chorizo"),
     ("peck 20 letters", " ".join(f"+{c}@150" for c in "internationalization") + " !left",
      "Internationalization"),
     # Taps that read as no word are still offered as typed.
@@ -99,6 +98,8 @@ CASES = [
     ("hold after reopen", "we should go home _ <h", None, {"maxlen": 14}),
     ("long run of taps", "we like " + " ".join(f"+{c}@150" for c in "ithinkthatweshouldgotothestoretodaynow"), None,
      {"maxchoice": 20}),
+    ("peck long after mixed", "we should get some +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !left",
+     "We should get some chorizo"),
 ]
 
 # The word history strip (TapSwipeWordStrip). Three steps the same way come back to the start.

@@ -105,10 +105,6 @@ object TapSwipeSpaceless {
      * Committed words go into the user history, as typed words do, so the personal bonus knows
      * them. A word picked from the suggestion strip is learned as picked.
      */
-    /** True when [word] is [tapped], case and apostrophes aside. */
-    private fun sameLetters(word: String, tapped: String): Boolean =
-        word.lowercase().filter { it != '\'' } == tapped.lowercase().filter { it != '\'' }
-
     /** Frozen words committed during this stretch, learned when it ends. Main thread. */
     private val frozenToLearn = StringBuilder()
 
@@ -194,8 +190,8 @@ object TapSwipeSpaceless {
     /** Worker thread: the passed words of the last reading, for [TapSwipeStreamSearch.STICK]. */
     private var shownKeys: Set<String> = emptySet()
 
-    /** The Peck choices of the last reading, short first. */
-    private var pecks: List<Peck> = emptyList()
+    /** The Peck choice of the last reading. */
+    private var peckChoice: Peck? = null
 
     /**
      * The join choice of the last reading: the last two words read as one ("any more" as
@@ -858,60 +854,31 @@ object TapSwipeSpaceless {
                 val cands = sc.words(sp[0], sp[1], ctx)
                 if (logText) Log.d(TAG, "last word after $ctx: " +
                     cands.take(5).joinToString { "${it.first} %.1f".format(it.second) })
-                // Peck choices: the taps at the end of the stretch, as typed, a Peck word without
-                // the Peck key ("b", "hmm"). They may end the last word or follow it as taps the
-                // search dropped as strays (a lone "b" after "plan").
-                //
-                // Short: back to the first earlier word that reads as exactly the letters tapped (a
-                // word meant as typed, "is" before "horl"). Taps dropped as strays ("horl" read as
-                // "or" dropped the "h") and tapped words read as other letters belong to it.
-                // Long: every tap back to the last swipe. Random letters often read as typed
-                // ("ku" before "vbo"), so only the user can tell which was meant: both are offered.
-                val end = sc.groupCount
-                fun tapStart(stopAtMeant: Boolean): Int {
-                    var start = sp[0]
-                    var j = li - 1
-                    while (j >= 0) {
-                        val r = best.spans[j][0] until best.spans[j][1]
-                        if (!r.all { sc.isTapGroup(it) }) break
-                        if (stopAtMeant && words[j].isNotEmpty() &&
-                            sameLetters(words[j], r.map { sc.tapLetter(it) }.joinToString(""))) break
-                        start = r.first; j--
-                    }
-                    return start
-                }
-                fun peckFrom(start0: Int): Peck? {
-                    // Taps in groups that freeze now are committed words: not part of a choice.
-                    val start = maxOf(start0, dropAt)
-                    var k = 0
-                    while (k < end - start && sc.isTapGroup(end - 1 - k)) k++
-                    if (k == 0) return null
-                    val typed = typedTaps(k)
-                    if (!typed.all { it.isLetter() || it == '\'' } || !typed.any { it.isLetter() }) return null
-                    // Whole: the taps are exactly the last word and strays around it, so the pick
-                    // replaces that word. Otherwise the strokes before the taps are read again.
-                    val whole = k == end - start && (0 until li).none { words[it].isNotEmpty() &&
-                        best.spans[it][1] > start }
-                    if (whole && typed.equals(cur, ignoreCase = true)) return null
-                    return Peck(typed, k, whole)
-                }
-                val short = peckFrom(tapStart(true))
-                // Past [PECK_RUN_MAX] taps the run is a tapped sentence, not a word being spelled.
-                val long = peckFrom(tapStart(false))?.takeIf { sc.tapRun() <= PECK_RUN_MAX &&
-                    (short == null || it.taps > short.taps) }
-                pecks = listOfNotNull(short, long)
+                // Peck choice: every tap back to the last swipe, as typed, a Peck word without the Peck
+                // key ("b", "hmm"). They may end the last word or follow it as taps the search
+                // dropped as strays (a lone "b" after "plan"). Taps in groups that freeze now are
+                // committed words: not part of it. Past [PECK_RUN_MAX] taps the run is a tapped
+                // sentence, not a word being spelled.
+                val k = minOf(run, sc.groupCount - dropAt)
+                val typed = if (k > 0 && sc.tapRun() <= PECK_RUN_MAX) typedTaps(k) else ""
+                val from = sc.groupCount - k
+                // Whole: the taps are exactly the last word and strays around it, so the pick
+                // replaces that word. Otherwise the strokes before the taps are read again.
+                val whole = sp[0] >= from && (0 until li).none { words[it].isNotEmpty() && best.spans[it][1] > from }
+                peckChoice = if (typed.any { it.isLetter() } && typed.all { it.isLetter() || it == '\'' } &&
+                    !(whole && typed.equals(cur, ignoreCase = true))) Peck(typed, k, whole) else null
                 // The joined word starts where the first of the two words does: that word's Shift.
                 val pi = (li - 1 downTo 0).firstOrNull { words[it].isNotEmpty() }
                 joinChoice = joinedLast(sc, best, li, cands, dropAt)
                     ?.let { if (pi == null) it else withCaps(it, sc.groupCaps(best.spans[pi][0])) }
                 val caps = sc.groupCaps(sp[0])
                 val others = (listOfNotNull(joinChoice) + cands.map { it.first })
-                    .filter { o -> !o.equals(cur, ignoreCase = true) && pecks.none { o.equals(it.word, ignoreCase = true) } }
+                    .filter { o -> !o.equals(cur, ignoreCase = true) && !o.equals(peckChoice?.word, ignoreCase = true) }
                     .distinctBy { it.lowercase() }
-                // Slot order: the middle shows the reading, the left the short Peck choice, the
-                // right the long one, else the next best word.
-                listOf(cur) + pecks.map { it.word } +
-                    others.take(2 - pecks.size).map { if (it == joinChoice) it else withCaps(it, caps) }
+                // Slot order: the middle shows the reading, the left the Peck choice, the right the
+                // next best word.
+                val peckWord = listOfNotNull(peckChoice?.word)
+                listOf(cur) + peckWord + others.take(2 - peckWord.size).map { if (it == joinChoice) it else withCaps(it, caps) }
             } else {
                 // No word at all: every tap was dropped as a stray ("b", "hm" at the start of a
                 // stretch). They may still be meant, so they are offered as typed, in the middle
@@ -919,11 +886,11 @@ object TapSwipeSpaceless {
                 joinChoice = null
                 val k = sc.openTapRun()
                 val typed = if (k == sc.groupCount && sc.tapRun() in 1..PECK_RUN_MAX) typedTaps(k) else ""
-                pecks = if (typed.any { it.isLetter() }) listOf(Peck(typed, k, true)) else emptyList()
-                pecks.map { it.word }
+                peckChoice = if (typed.any { it.isLetter() }) Peck(typed, k, true) else null
+                listOfNotNull(peckChoice?.word)
             }
             val readings = if (TapSwipeWordStrip.active) stripReadings(sc, best, words, fullPeck, joinChoice) else emptyList()
-            val looseTaps = if (li < 0) pecks.firstOrNull()?.word else null
+            val looseTaps = if (li < 0) peckChoice?.word else null
             // Read before the freeze renumbers the groups and clears the scorer's last reads.
             val openKeys = if (learnKeys) best.words.indices.filter { best.spans[it][0] >= dropAt }
                 .mapNotNull { keyEvidence(sc, best, it) } else emptyList()
@@ -959,8 +926,7 @@ object TapSwipeSpaceless {
             if (logText) Log.d(TAG, "read ${sc.groupCount} groups in ${SystemClock.uptimeMillis() - started} ms, ${sc.decodes} decodes, ${sc.apostropheRuns} apostrophe runs: $text")
             val shownChoices = choices.map { if (it == "i" || it.startsWith("i'")) "I" + it.substring(1) else it }
             // Bit i set: choice i is a Peck word.
-            val firstPeck = if (li >= 0) 1 else 0
-            val peckMask = pecks.indices.fold(0) { m, i -> m or (1 shl (i + firstPeck)) }
+            val peckMask = if (peckChoice == null) 0 else if (li >= 0) 2 else 1
             if (logText) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
                 best.words.indices.joinToString { "'${best.words[it]}'${best.spans[it].toList()}" } +
                 " taps " + (0 until sc.groupCount).joinToString("") { if (sc.isTapGroup(it)) sc.tapLetter(it).toString() else "~" })
@@ -1223,7 +1189,7 @@ object TapSwipeSpaceless {
                     val real = ws.indices.filter { ws[it].isNotEmpty() }
                     if (real.size >= 2) ws = ws.filterIndexed { i, _ -> i != real[real.size - 2] }
                 }
-                val pk = if (peck) pecks.firstOrNull { it.word.equals(word, ignoreCase = true) } else null
+                val pk = if (peck) peckChoice?.takeIf { it.word.equals(word, ignoreCase = true) } else null
                 if (pk != null && sc != null && !pk.whole) {
                     val head = sc.groupCount - pk.taps
                     val ctx = lmContext(contextWords + frozen).takeLast(3)
@@ -1281,7 +1247,7 @@ object TapSwipeSpaceless {
         committedChars = 0
         finalWords = false
         TapSwipeWordStrip.clearLoose()
-        worker.execute { frozenReadings.clear(); latestReadings = emptyList(); frozenKeys.clear(); latestKeys = emptyList(); scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
+        worker.execute { frozenReadings.clear(); latestReadings = emptyList(); frozenKeys.clear(); latestKeys = emptyList(); scorer = null; peckChoice = null; frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

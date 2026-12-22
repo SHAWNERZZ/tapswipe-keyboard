@@ -178,6 +178,7 @@ fun SettingsNavigator(
             }
             composable("advancedparams") { AdvancedParametersScreen(navController) }
             composable("tapswipeGeometry") { TapSwipeGeometryScreen(navController) }
+            composable("tapswipeTutorial") { org.futo.inputmethod.latin.uix.settings.pages.TapSwipeTutorialScreen(navController) }
             composable("tapswipeTypingTest") { org.futo.inputmethod.latin.uix.settings.pages.TypingTestScreen(navController) }
             composable("tapswipeStreamTest") { org.futo.inputmethod.latin.uix.settings.pages.StreamTestScreen(navController) }
             composable("enterKeyFlicks") { EnterKeyFlicksScreen(navController) }

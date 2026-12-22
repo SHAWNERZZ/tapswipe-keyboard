@@ -1,16 +1,5 @@
 package org.futo.inputmethod.latin.uix.settings.pages
 
-import org.futo.inputmethod.latin.uix.settings.SettingItem
-import org.futo.inputmethod.latin.uix.actions.PinnedActions
-import org.futo.inputmethod.latin.uix.actions.ActionCategory
-import org.futo.inputmethod.latin.uix.actions.toActionList
-import org.futo.inputmethod.latin.uix.actions.PeckModeAction
-import org.futo.inputmethod.latin.uix.actions.VoiceInputAction
-import org.futo.inputmethod.latin.uix.actions.ActionsSettings
-import org.futo.inputmethod.latin.uix.actions.toActionEditorItems
-import org.futo.inputmethod.latin.uix.actions.toActionMap
-import org.futo.inputmethod.latin.uix.actions.updateSettingsWithNewActions
-import org.futo.inputmethod.latin.uix.DataStoreHelper
 import androidx.annotation.StringRes
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.settings.SettingToggleDataStore
@@ -68,6 +57,7 @@ private fun section(@androidx.annotation.StringRes title: Int) = userSettingDeco
  * Settings for the TapSwipe input model and this fork's other additions.
  *
  * Organized into sections a first-time user can read top to bottom (2026-11-12):
+ * - Getting started: the tour, which asks about each feature and teaches it.
  * - Input model: the TapSwipe switch and what only it uses. Auto spacing sits in its own sub-menu,
  *   marked as work in progress.
  * - Swiping, Key geometry, Layout: work with or without the input model, so they are always shown.
@@ -87,6 +77,16 @@ val TapSwipeMenu = UserSettingsMenu(
     title = R.string.tapswipe_settings_title,
     navPath = "tapswipe", registerNavPath = true,
     settings = listOf(
+        // ---- Getting started ----
+        section(R.string.tapswipe_section_start),
+        userSettingNavigationItem(
+            title = R.string.tapswipe_tutorial_title,
+            subtitle = R.string.tapswipe_tutorial_subtitle,
+            style = NavigationItemStyle.HomePrimary,
+            navigateTo = "tapswipeTutorial",
+            icon = R.drawable.swipe_icon
+        ),
+
         // ---- Input model ----
         section(R.string.tapswipe_section_input_model),
         userSettingToggleDataStore(
@@ -137,23 +137,6 @@ val TapSwipeMenu = UserSettingsMenu(
                 indicator = { "$it ms" },
                 steps = 9
             )
-        },
-        UserSetting(
-            name = R.string.tapswipe_settings_pin_peck,
-            subtitle = R.string.tapswipe_settings_pin_peck_subtitle,
-            visibilityCheck = tapSwipeEnabled
-        ) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val pinnedList = useDataStoreValue(PinnedActions).toActionList()
-            val pinned = isPeckPinnedLeftOfVoice(pinnedList)
-            SettingItem(
-                title = stringResource(R.string.tapswipe_settings_pin_peck),
-                subtitle = stringResource(
-                    if (pinned) R.string.tapswipe_settings_pin_peck_done
-                    else R.string.tapswipe_settings_pin_peck_subtitle),
-                onClick = if (pinned) null else ({ pinPeckModeAction(context) }),
-                icon = { Icon(painterResource(R.drawable.push_pin), contentDescription = null) }
-            ) {}
         },
 
         // ---- Swiping ----
@@ -327,26 +310,3 @@ private fun inputModelToggle(
         )
     }
 )
-
-/**
- * Pins the Peck mode action to the toolbar, next to the actions already pinned (voice input by
- * default), and takes it out of any other place in the action list.
- */
-private fun pinPeckModeAction(ctx: android.content.Context) {
-    val map = DataStoreHelper.getSetting(ActionsSettings).toActionEditorItems().toActionMap()
-        .mapValues { (_, list) -> list.filter { it != PeckModeAction } }.toMutableMap()
-    // Just to the left of voice input, or first when voice input is not pinned.
-    val pinned = (map[ActionCategory.PinnedKey] ?: emptyList()).toMutableList()
-    val voice = pinned.indexOf(VoiceInputAction)
-    pinned.add(if (voice >= 0) voice else 0, PeckModeAction)
-    map[ActionCategory.PinnedKey] = pinned
-    ctx.updateSettingsWithNewActions(map)
-}
-
-/** Whether Peck mode is pinned, and to the left of voice input when that is pinned too. */
-private fun isPeckPinnedLeftOfVoice(pinned: List<org.futo.inputmethod.latin.uix.Action>): Boolean {
-    val peck = pinned.indexOf(PeckModeAction)
-    if (peck < 0) return false
-    val voice = pinned.indexOf(VoiceInputAction)
-    return voice < 0 || peck < voice
-}

@@ -2,8 +2,8 @@
 
 Type whole sentences with taps and swipes and no spaces. The keyboard finds the words.
 
-**Install:** the APK below sits next to the official FUTO Keyboard. Turn on
-**Settings → TapSwipe → TapSwipe input model**. Spaceless typing is on by default with it.
+**Install:** the APK below sits next to the official FUTO Keyboard. Open its
+settings and follow the tour, or turn on **Settings → TapSwipe → TapSwipe input model** yourself.
 
 ## Spaceless typing
 
@@ -20,6 +20,10 @@ it guesses wrong, backspace takes back a stroke, not a letter. It learns the wor
 All of it runs on your phone.
 
 ## Added
+
+**Learn TapSwipe** (**Settings → TapSwipe → Learn TapSwipe**)
+- A tour that shows each feature, asks if you want it, and lets you try it on the real keyboard.
+- Opens by itself the first time, while TapSwipe is off.
 
 **Spaceless typing** (English only)
 - On by default with the input model. **Words kept open** sets how many words can still change.
@@ -65,6 +69,7 @@ All of it runs on your phone.
 
 - The 0.9.0 auto spacing and its settings: space after a pause, automatic word split, and rejoin.
   Spaceless typing replaces them.
+- **Pin Peck mode to the toolbar**. A button you pinned stays. You can still pin it in the toolbar's editor.
 
 ## Fixed
 

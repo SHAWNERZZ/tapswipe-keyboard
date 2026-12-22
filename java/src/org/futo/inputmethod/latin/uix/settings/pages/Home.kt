@@ -32,6 +32,11 @@ import androidx.navigation.compose.rememberNavController
 import org.futo.inputmethod.latin.ATLCompat
 import org.futo.inputmethod.latin.BuildConfig
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.uix.setSetting
+import org.futo.inputmethod.latin.uix.dataStore
+import kotlinx.coroutines.flow.first
+import org.futo.inputmethod.latin.TapSwipeModeSetting
+import org.futo.inputmethod.latin.TapSwipeIntroShownSetting
 import org.futo.inputmethod.latin.uix.LocalNavController
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.TextEditPopupActivity
@@ -196,6 +201,16 @@ fun HomeScreen(navController: NavHostController = rememberNavController()) {
     val scrollState = rememberScrollState()
     val isDeveloper = useDataStoreValue(IS_DEVELOPER)
     val isPaid = useDataStoreValue(IS_ALREADY_PAID)
+
+    // First use: the tour opens once, unless TapSwipe is on already.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        // From the store: the cache behind getSetting is empty until the keyboard itself has started.
+        val stored = context.dataStore.data.first()
+        if (stored[TapSwipeIntroShownSetting.key] == true) return@LaunchedEffect
+        val isNew = stored[TapSwipeModeSetting.key] != true
+        context.setSetting(TapSwipeIntroShownSetting, true)
+        if (isNew) navController.navigate("tapswipeTutorial")
+    }
 
     Column {
         Column(

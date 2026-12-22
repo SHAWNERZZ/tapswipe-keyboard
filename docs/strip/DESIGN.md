@@ -100,10 +100,9 @@ little ("thi" of "this", then a tap on s). A double letter takes two strokes. Th
 ## Order of work
 
 1. The strip, its setting, the history, the roller, and tap to move the cursor. **Built 2026-12-22.**
-2. One Peck reading. Remove the short choice and the **Pin Peck mode** setting (backup first). A button
-   already pinned stays.
+2. One Peck reading, and no **Pin Peck mode** setting. A button already pinned stays. **Built 2026-12-22.**
 3. The word menu, Strength, Reset and Never. **Built 2026-12-22.**
-4. "Show me how": **first version built 2026-12-22.** Then the tutorial and the setup button.
+4. "Show me how": **built 2026-12-22.** The tour, which replaces the tutorial and the setup button: **built 2026-12-22.**
 5. Later: the strip follows the cursor when you slide it back with the space bar, to reach older words.
 
 Each step ships as a dev build to try. The old strip stays the default until the new one feels right.
