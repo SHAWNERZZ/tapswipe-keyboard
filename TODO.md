@@ -7,17 +7,26 @@ drop a task. Date each Done entry.
 
 Asked 2026-12-21, in this order:
 
-1. **Suggestion strip revamp**, closer to the original Nintype strip. Waiting on the user's
-   definition; do not design or build before it. When it comes, write the design in `docs/` and
-   confirm it first.
+1. **Suggestion strip revamp: a word history.** Defined by the user 2026-12-21. Next: answer the open
+   questions, write the design in `docs/`, confirm it, then build. Inspired by Nintype, not a copy.
+   - A setting replaces the FUTO strip with the new one. The strip is taller.
+   - It shows the words typed. The newest is at the far right; committed words move left.
+   - Each word has two other readings, one above and one below. A swipe up or down on a word swaps
+     it: the new word goes into the text and the old one takes its place in the strip, so another
+     swipe brings it back.
+   - The Peck reading is one of the variants, with the crosshair, on the far-right word. When the
+     taps read as several words, picking it replaces all of them, in the text and in the strip.
+     Test how this looks.
+   - Holding a word opens a small menu: its score, upvote, downvote, delete, and a "?" that shows
+     how to type the word with taps and swipes, both thumbs. Redesign the menu; Nintype's dots for
+     learning levels are not intuitive. Explore ideas.
 2. **One Peck choice, not two** (part of 1). Keep the full run of taps, drop the short one (the last
-   tapped word). The user puts a space before a Peck word, so the short one is redundant and
-   confusing. The run already ends at a space or a swipe. Replaces the 2026-12-12 decision to offer
-   both; log it. Update the cases that use the short choice.
+   tapped word). Replaces the 2026-12-12 decision to offer both; log it. Also remove **Pin Peck mode
+   to the toolbar**: the tutorial teaches the flick down on the space bar.
 3. **Tutorial and setup.**
    - Tutorial: teaches taps and swipes in one word, spaceless typing, backspace, Shift, Peck mode and
      the strip. Shown on first use, and reachable from TapSwipe settings. Write the strip lesson
-     after 1 is done.
+     after 1 is done. Reuse the "?" demo of how to type a word.
    - Setup button: applies the user's recommended settings in one tap. Show what will change before
      it applies, and offer an undo.
    - Needs from the user: the list of recommended settings. The settings export can give a first
@@ -25,7 +34,7 @@ Asked 2026-12-21, in this order:
 
 Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
 are dropped as stray taps. Decide with the strip design.
-Release v0.10.0: notes are drafted. Ask the user whether it waits for the three items above.
+Release v0.10.0 waits for the three items above (user, 2026-12-21). Add them to the notes.
 
 - **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
   first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->

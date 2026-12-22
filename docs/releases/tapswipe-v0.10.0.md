@@ -5,12 +5,24 @@ Type whole sentences with taps and swipes and no spaces. The keyboard finds the 
 **Install:** the APK below sits next to the official FUTO Keyboard. Turn on
 **Settings → TapSwipe → TapSwipe input model**. Spaceless typing is on by default with it.
 
+## Spaceless typing
+
+Most swipe keyboards read one word at a time: swipe, lift, and the word is done. TapSwipe reads the
+whole run of strokes together. Tap some letters, swipe others, use both thumbs, and never touch the
+space bar. After each stroke, the keyboard compares the ways to cut the run into words. It weighs the
+shape of your strokes, the pauses between them, and which words make sense together, then shows the
+best reading as you type.
+
+This means you do not have to plan where a word ends, and a later stroke can settle an earlier one.
+Tap "any" and swipe "more", and the next word helps decide between "any more" and "anymore". The newest
+two words stay open to change, and older ones are final, so finished text does not move under you. When
+it guesses wrong, backspace takes back a stroke, not a letter. It learns the words you use as you go.
+All of it runs on your phone.
+
 ## Added
 
 **Spaceless typing** (English only)
-- Finds words and spaces from your strokes, with one or two thumbs.
-- The newest two words can still change as you type; older ones are final. Adjustable with
-  **Words kept open**.
+- On by default with the input model. **Words kept open** sets how many words can still change.
 - Tap s or 's after a word to add it: "cats", "John's".
 - Shift capitalizes the next word. Double-tap Shift for all capitals.
 - Slide from c, v, b or n to the space bar for a comma.
