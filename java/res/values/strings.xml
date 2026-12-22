@@ -351,6 +351,7 @@ mobile devices. [CHAR LIMIT=25] -->
     <string name="tapswipe_word_menu_never">Never suggest</string>
     <string name="tapswipe_word_menu_banned">“%1$s” will not be suggested again. Peck can still type it.</string>
     <string name="tapswipe_word_menu_undo">Undo</string>
+    <string name="tapswipe_word_menu_close">Close</string>
     <string name="tapswipe_word_menu_done">Done</string>
     <string name="tapswipe_settings_spaceless_window">Words kept open</string>
     <string name="tapswipe_settings_spaceless_window_subtitle">Only the newest words can change as you type. Older words are final, so a late stroke cannot change them. 0 keeps the whole sentence open.</string>

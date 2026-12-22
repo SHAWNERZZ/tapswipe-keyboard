@@ -2,6 +2,7 @@ package org.futo.inputmethod.latin.tapswipe
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class TapSwipeWordMenuTest {
@@ -9,13 +10,29 @@ class TapSwipeWordMenuTest {
 
     private fun how(word: String) = TapSwipeHowTo.strokes(word).joinToString(" ") { (if (it.left) "L" else "R") + it.keys }
 
-    @Test fun `each thumb types its own half`() {
-        assertEquals("Lt Rh Les", how("thes"))
-        assertEquals("Ls Rhoul Ld", how("Should"))
+    @Test fun `a thumb crosses the middle a little to swipe on`() {
+        assertEquals("Rthi Ls", how("This"))
+        assertEquals("Lw Rithout", how("without"))
         assertEquals("Rjohn' Ls", how("John's"))
     }
 
-    @Test fun `a double letter is a new stroke`() = assertEquals("Rm Le Let", how("meet"))
+    @Test fun `one thumb taps while the other swipes`() {
+        assertEquals("Lc Rhoio Lr Lz", how("chorizo"))
+        assertEquals("Left taps c, right swipes h-o-i-o while left taps r, z",
+            TapSwipeHowTo.describe(TapSwipeHowTo.strokes("chorizo")))
+        assertEquals("Rb Lecase Ru", how("because"))
+    }
+
+    @Test fun `a double letter is never one stroke`() {
+        for (w in listOf("meet", "coffee", "little", "aardvark", "tomorrow")) {
+            val typed = TapSwipeHowTo.strokes(w)
+            assertEquals(w, typed.flatMap { s -> s.at.mapIndexed { k, i -> i to s.keys[k] } }
+                .sortedBy { it.first }.joinToString("") { it.second.toString() })
+            for (s in typed) for (k in 1 until s.keys.length) assertNotEquals(s.keys[k - 1], s.keys[k])
+        }
+    }
+
+    @Test fun `nothing to show for a word with no letters here`() = assertEquals("", how("42"))
 
     @Test fun `strength adds use and votes and stays on the scale`() {
         assertEquals(50, TapSwipeWordVotes.strength(0, 0))

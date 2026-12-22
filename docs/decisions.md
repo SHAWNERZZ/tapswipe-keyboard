@@ -1147,3 +1147,14 @@ one batch. A Jetpack Compose field applies a batch only at its end, so the check
 refused the swipe. `RichInputConnection.replaceText` now checks before the batch and reads again after it.
 Rejected: no batch at all. The app would then report every cursor step, and the strip would jump.
 The typing test has a Compose field for this (`spaceless_cases.py --field=compose`).
+
+## 2026-12-22. Show me how: the cheapest plan, not a fixed half per thumb
+
+`TapSwipeHowTo` gives each stroke, each key past the middle, each key of swiping and each tap during the
+other thumb's swipe a cost, and takes the cheapest plan. The costs come from a search over 591 recorded words,
+with "this" as [thi] s and "chorizo" as c, [hoio], r, z as fixed answers.
+
+- Played on the emulator at 100 ms per letter, 40 words twice: 70 of 80 read right, 63 with fixed halves.
+- With 220 ms per letter "[thi] s" is read as two words. In the recordings the s follows after about 40 ms.
+  So the demo ends with one round at typing speed.
+- Rejected: fixed halves ("this" took three strokes); one pass over a double letter (3 of 10 words read right).

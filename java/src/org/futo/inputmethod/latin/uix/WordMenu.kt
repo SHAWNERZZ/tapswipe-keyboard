@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -37,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,6 +48,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -99,7 +101,8 @@ fun BoxScope.WordMenu(feedback: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label(menu.word, 20, colors.onSurface, Modifier.weight(1f))
             Label(stringResource(R.string.tapswipe_word_menu_strength), 14, colors.onSurfaceVariant)
-            Label("$strength", 18, colors.primary, Modifier.padding(start = 6.dp))
+            Label("$strength", 18, colors.primary, Modifier.padding(start = 6.dp, end = 6.dp))
+            CloseButton()
         }
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
@@ -149,6 +152,16 @@ private fun Label(text: String, sizeDp: Int, color: Color, modifier: Modifier = 
         textAlign = align ?: TextAlign.Start).withCustomFont(), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
+/** Closes the menu, or the demo while it plays. */
+@Composable
+private fun CloseButton() {
+    val name = stringResource(R.string.tapswipe_word_menu_close)
+    Box(Modifier.size(40.dp).tagged("x").clip(CircleShape).clickable { TapSwipeWordStrip.closeMenu() }
+        .semantics { role = Role.Button; contentDescription = name }, contentAlignment = Alignment.Center) {
+        Label("✕", 18, LocalKeyboardScheme.current.onSurfaceVariant)
+    }
+}
+
 /** [repeats]: holding the button keeps pressing it. */
 @Composable
 private fun RowScope.MenuButton(text: String, tag: String, repeats: Boolean = false, color: Color? = null, press: () -> Unit) {
@@ -178,14 +191,18 @@ private fun BoxScope.HowTo(word: String, scrim: Modifier) {
     val strokes = remember(word) { TapSwipeHowTo.strokes(word) }
     val colors = LocalKeyboardScheme.current
     var origin by remember { mutableStateOf<Offset?>(null) }
-    /** Strokes played so far; the fraction is the part of the current one. */
-    val played = remember { Animatable(0f) }
+    /** The time, in letters: letter 0 is reached at 0. */
+    val time = remember { Animatable(0f) }
     LaunchedEffect(word) {
-        for ((i, s) in strokes.withIndex()) {
-            played.animateTo(i + 1f, tween(if (s.keys.length > 1) 260 * s.keys.length else 280, easing = LinearEasing))
-            delay(140)
+        val end = strokes.maxOfOrNull { it.at.last() + 1 } ?: 0
+        // Slowly to follow, then once as fast as it is typed: a pause between strokes ends a word.
+        for (letterMs in intArrayOf(420, 130)) {
+            time.snapTo(0f)
+            delay(300)
+            time.animateTo(end.toFloat(), tween(letterMs * end, easing = LinearEasing))
+            delay(900)
         }
-        delay(2200)
+        delay(1500)
         TapSwipeWordStrip.endHow()
     }
     val measurer = rememberTextMeasurer()
@@ -193,20 +210,24 @@ private fun BoxScope.HowTo(word: String, scrim: Modifier) {
     Canvas(scrim.background(Color.Black.copy(alpha = 0.35f)).onGloballyPositioned { origin = it.positionOnScreen() }) {
         val at = origin ?: return@Canvas
         val centers = keyCenters(at)
-        for ((i, s) in strokes.withIndex()) {
-            val part = (played.value - i).coerceIn(0f, 1f)
-            if (part == 0f) break
+        for (s in strokes) {
+            val now = time.value
+            if (now < s.at[0] || time.value == 0f) continue
             val color = if (s.left) LeftThumb else RightThumb
-            val points = s.keys.mapNotNull { centers[it] }
-            if (points.isEmpty()) continue
-            if (points.size == 1) drawCircle(color.copy(alpha = 0.75f), 18.dp.toPx() * (0.5f + part / 2), points[0])
-            else {
-                val whole = Path().apply { moveTo(points[0].x, points[0].y); points.drop(1).forEach { lineTo(it.x, it.y) } }
-                val drawn = Path()
-                PathMeasure().run { setPath(whole, false); getSegment(0f, length * part, drawn) }
-                drawPath(drawn, color.copy(alpha = 0.75f), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawCircle(color, 8.dp.toPx(), points[0])
+            val points = s.keys.map { centers[it] ?: return@Canvas }
+            if (!s.isSwipe) {
+                drawCircle(color.copy(alpha = 0.75f), 18.dp.toPx() * (0.5f + (now - s.at[0]).coerceAtMost(1f) / 2), points[0])
+                continue
             }
+            val path = Path().apply { moveTo(points[0].x, points[0].y) }
+            for (k in 1 until points.size) {
+                val part = ((now - s.at[k - 1]) / (s.at[k] - s.at[k - 1])).coerceIn(0f, 1f)
+                val to = points[k - 1] + (points[k] - points[k - 1]) * part
+                path.lineTo(to.x, to.y)
+                if (part < 1f) break
+            }
+            drawPath(path, color.copy(alpha = 0.75f), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(color, 8.dp.toPx(), points[0])
         }
         // The letters may be hidden (Master Mode): the ones in the word show over the strokes.
         for (c in strokes.flatMap { it.keys.toList() }.distinct()) centers[c]?.let { p ->
@@ -214,9 +235,11 @@ private fun BoxScope.HowTo(word: String, scrim: Modifier) {
             drawText(t, topLeft = p - Offset(t.size.width / 2f, t.size.height / 2f))
         }
     }
-    Box(Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
-        .background(colors.keyboardSurfaceDim).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Label(TapSwipeHowTo.describe(strokes), 14, colors.onSurface, align = TextAlign.Center)
+    Row(Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(RoundedCornerShape(10.dp))
+        .background(colors.keyboardSurfaceDim).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(TapSwipeHowTo.describe(strokes), 14, colors.onSurface, Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+            TextAlign.Center)
+        CloseButton()
     }
 }
 

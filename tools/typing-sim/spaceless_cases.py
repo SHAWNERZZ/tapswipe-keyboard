@@ -26,7 +26,7 @@ Each case is a list of steps:
               the reading the strip showed below (above) it
     t=word    word history strip: tap the word. In these, $ is the last word, * the word just rolled to
     h=word    hold the word on the strip: opens its menu
-    b=tag     tap a button of the menu (less, more, reset, undo, how, never, done); B=tag holds it 2.5 s;
+    b=tag     tap a button of the menu (less, more, reset, undo, how, never, done, x); B=tag holds it 2.5 s;
               b=close taps beside the menu
     ,         the comma gesture: a slide from c to the space bar
 
@@ -143,6 +143,7 @@ STRIP_CASES = [
     ("menu never", "this is a book now h=book b=never b=done _ this is a book", None,
      {"never": ["book"], "striplog": ["rolled book to"]}),
     ("menu how", "we should h=should b=how", "We should"),
+    ("menu x", "we should h=should b=x then", "We should then"),
     ("tap then type", "this is test t=is not", "This is not test"),
     ("tap then back", "this is test t=is t=test now", "This is test now"),
     ("tap then delete", "this is test t=is <", "This i test"),
