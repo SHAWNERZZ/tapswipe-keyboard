@@ -20,45 +20,52 @@ button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}button:focus-
 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #menu{position:absolute;left:12px;right:12px;top:84px;background:#0b0c0f;border:1px solid var(--line);border-radius:16px;padding:14px;z-index:3;box-shadow:0 10px 34px #000a}#menu[hidden]{display:none}
 #menu h2{margin:0;font-size:22px}#menu small{color:var(--dim);font-size:14px}.acts{display:flex;gap:8px;margin-top:12px}.acts button{flex:1;padding:9px 4px}
-input[type=range]{width:100%;accent-color:var(--acc);margin:14px 0 2px;height:28px}.lab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}.lab b{color:var(--acc)}.bad{color:var(--bad)}
+.str{display:flex;justify-content:space-between;margin-top:8px}.bar{height:10px;border-radius:5px;background:var(--key);position:relative;overflow:hidden;margin:5px 0 7px}.bar i{display:block;height:100%;background:var(--acc)}.bar u{position:absolute;left:50%;top:0;width:2px;height:100%;background:var(--bg)}.x{position:absolute;right:10px;top:10px;border:0;background:none;min-width:42px}.cur{border-left:2px solid var(--acc);margin-left:1px}.bad{color:var(--bad)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main>
 <h1>Word history strip</h1>
-<p>Swipe a word up or down to swap it. Hold a word for its menu. The readings are examples.</p>
+<p>Swipe a word up or down to roll through its readings. Tap it to put the cursor there. Hold it for its menu. The words and numbers are examples.</p>
 <div class="row"><button id="next">Type next word</button><button id="peck">Tap c-h-o-r-i-z-o</button><button id="reset">Start over</button></div>
 <div id="field" aria-live="polite"></div>
 <div id="kb"><div id="strip"><div class="end">☰</div><div id="words"></div><div class="end"><svg viewBox="0 0 24 24" style="position:static;width:20px;height:20px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div></div><div id="keys"></div><div id="menu" hidden></div></div>
-<p style="margin-top:16px">Menu style:</p><div class="row" id="styles"></div>
-<p id="note"></p>
+<p id="note" style="margin-top:16px"></p>
 </main><script>
 const $=s=>document.querySelector(s),X='⊕ ';
-const START=[['This','thus','Thai'],['is','os','ia'],['a','s','z'],['test','rest','text'],['but','buy','bit']];
-const MORE=[['we','are','me'],['should','shield','sold'],['meet','met','melt'],['after','alter','offer'],['lunch','launch','lynch']];
-let H,more,level={},style='A',seen=0;
-const mk=(a,o={})=>({w:a[0],up:a[1]||'',dn:a[2]||'',...o});
-function reset(){H=START.map(a=>mk(a));more=0;seen=H.length;draw()}
-function draw(){$('#field').textContent=H.map(h=>h.w.replace(X,'')).join(' ');const c=$('#words');c.innerHTML='';
- const last=H[H.length-1],cover=last&&last.covers||0;
- H.forEach((h,i)=>{const d=document.createElement('div');d.className='w'+(i==H.length-1?' new':'')+(cover&&i>=H.length-cover?' cover':'')+(i>=seen?' in':'');
-  for(const t of[h.up,h.w,h.dn]){const s=document.createElement('span');s.textContent=t||'\u00a0';d.append(s)}drag(d,i);c.append(d)});seen=H.length}
-function swap(i,dir){const h=H[i],k=dir<0?'dn':'up',n=h[k];if(!n)return;
- if(n.startsWith(X)&&h.covers){const old=H.splice(H.length-h.covers,h.covers);H.push({w:n,up:old.map(o=>o.w).join(' '),dn:'',old});}
- else if(h.old&&k=='up'){H.splice(i,1,...h.old)}
- else{h[k]=h.w;h.w=n}seen=H.length;draw()}
+// Each word: a ring of readings, best first, and spares that move in when one is set to never.
+const START=[['This','Thai','thus','Tho'],['is','ia','os','us'],['a','z','s','A'],['test','text','rest','tests'],['but','bit','buy','nut']];
+const MORE=[['we','me','are','were'],['should','sold','shield','shouldn'],['meet','melt','met','greet'],['after','offer','alter','afar'],['lunch','lynch','launch','hunch']];
+let H,more,votes={},never=new Set,seen=0,cur,undo;
+const mk=(a,o={})=>({r:a.slice(0,3),spare:a.slice(3),i:0,...o}),at=(h,k)=>{const n=h.r.length;return k&&n<2||k==2&&n<3?'':h.r[(h.i+k)%n]};
+const plain=w=>w.replace(X,'');
+function reset(){H=START.map(a=>mk(a));more=0;votes={};never=new Set;cur=H.length-1;seen=H.length;$('#menu').hidden=true;draw()}
+const pecked=h=>h.lead&&at(h,0).startsWith(X);
+function shownAlt(h,k){const w=at(h,k);return w&&pecked(h)?[...h.lead.map(x=>at(x,0)),w].join(' '):w}
+function draw(){const f=$('#field');f.innerHTML='';H.forEach((h,i)=>{f.append((i?' ':'')+plain(at(h,0)));if(i==cur){const c=document.createElement('b');c.className='cur';f.append(c)}});
+ const c=$('#words');c.innerHTML='';const last=H[H.length-1],cover=last.lead&&!pecked(last)?last.lead.length+1:0;
+ H.forEach((h,i)=>{const d=document.createElement('div');d.className='w'+(i==cur?' new':'')+(cover&&i>=H.length-cover?' cover':'')+(i>=seen?' in':'');
+  for(const t of[shownAlt(h,2),at(h,0),shownAlt(h,1)]){const s=document.createElement('span');s.textContent=t||'\u00a0';d.append(s)}drag(d,i);c.append(d)});seen=H.length}
+// Up: the reading below comes to the middle, the middle goes up, the top goes round to the bottom.
+function roll(i,up){const h=H[i],n=h.r.length;if(n<2)return;const was=pecked(h),end=cur==H.length-1;h.i=(h.i+(up?1:n-1))%n;const now=pecked(h);
+ if(h.lead&&now&&!was)H.splice(i-h.lead.length,h.lead.length);if(h.lead&&was&&!now)H.splice(i,0,...h.lead);
+ if(end)cur=H.length-1;seen=H.length;draw();const m=$('#words').children[H.indexOf(h)];m.animate([{transform:`translateY(${up?24:-24}px)`},{transform:'none'}],{duration:150})}
 function drag(d,i){let y0,t,held;d.onpointerdown=e=>{y0=e.clientY;held=false;d.setPointerCapture(e.pointerId);t=setTimeout(()=>{held=true;menu(i)},450)};
  d.onpointermove=e=>{if(y0==null||held)return;const y=e.clientY-y0;if(Math.abs(y)>6)clearTimeout(t);d.style.transition='none';d.style.transform=`translateY(${Math.max(-25,Math.min(25,y))}px)`};
- d.onpointerup=d.onpointercancel=e=>{clearTimeout(t);const y=e.clientY-y0;y0=null;d.style.transition='';d.style.transform='';if(!held&&e.type=='pointerup'&&Math.abs(y)>14)swap(i,y)}}
-const N=['Never','Less','Normal','More'];
-function menu(i){const w=H[i].w.replace(X,''),m=$('#menu'),n=(w.length*7)%31;m.hidden=false;const l=level[w]??2;
- const info=H[i].w.startsWith(X)?'New word. You taught this.':`Typed ${n+1} times`;
- const how='<button data-a="how">Show me how</button><button data-a="close">Close</button>';
- let b='';if(style=='A')b=`<input type="range" min="0" max="3" value="${l}" aria-label="How often to suggest"><div class="lab">${N.map((x,k)=>k==l?`<b>${x}</b>`:`<span>${x}</span>`).join('')}</div><div class="acts">${how}</div>`;
- if(style=='B')b=`<br><small>Suggested: ${N[l].toLowerCase()}</small><div class="acts"><button data-l="3">More</button><button data-l="1">Less</button><button data-l="0" class="bad">Never suggest</button></div><div class="acts">${how}</div>`;
- if(style=='C')b=`<div class="acts"><button data-l="3" aria-label="More">▲</button><button data-l="1" aria-label="Less">▼</button><button data-l="0" class="bad" aria-label="Never">⊘</button><button data-a="how" aria-label="Show me how">?</button><button data-a="close" aria-label="Close">✕</button></div>`;
- m.innerHTML=`<h2></h2><small>${info}</small>${b}`;m.querySelector('h2').textContent=w;
- const set=v=>{level[w]=+v;menu(i)};const r=m.querySelector('input');if(r)r.onchange=()=>set(r.value);
- m.querySelectorAll('[data-l]').forEach(x=>x.onclick=()=>set(x.dataset.l==level[w]?2:x.dataset.l));
- m.querySelector('[data-a=close]').onclick=()=>m.hidden=true;m.querySelector('[data-a=how]').onclick=()=>{m.hidden=true;how_(w)}}
+ d.onpointerup=d.onpointercancel=e=>{clearTimeout(t);const y=e.clientY-y0;y0=null;d.style.transition='';d.style.transform='';if(held||e.type!='pointerup')return;
+  if(Math.abs(y)>14)roll(i,y<0);else if(Math.abs(y)<7){cur=i;draw()}}}
+// Strength 0 to 100. 50 is the dictionary's own rating; use adds up to 30; each vote is 5.
+const uses=w=>(w.length*7)%31+1,useAdd=w=>Math.round(30*Math.log(Math.min(uses(w),20)+1)/Math.log(21));
+function menu(i){const h=H[i],w=plain(at(h,0)),m=$('#menu'),v=votes[w]||0,u=useAdd(w),S=Math.max(0,Math.min(100,50+u+v*5));m.hidden=false;
+ m.innerHTML=`<h2></h2><div class="str"><span>Strength</span><b>${S}</b></div><div class="bar"><i style="width:${S}%"></i><u></u></div>
+ <small>Typed ${uses(w)} times: +${u}. Your changes: ${v>0?'+':''}${v*5}.</small>
+ <div class="acts"><button data-a="less">− Less</button><button data-a="more">+ More</button></div>
+ <div class="acts"><button data-a="how">Show me how</button><button data-a="never" class="bad">Never suggest</button></div><button class="x" data-a="close" aria-label="Close">✕</button>`;
+ m.querySelector('h2').textContent=w;m.onclick=e=>{const a=e.target.dataset.a;if(!a)return;
+  if(a=='more'&&S<100)votes[w]=v+1;if(a=='less'&&S>0)votes[w]=v-1;if(a=='more'||a=='less')return menu(i);
+  m.hidden=true;if(a=='how')how_(w);if(a=='never')ban(i)}}
+function ban(i){const h=H[i],w=at(h,0),before={r:[...h.r],spare:[...h.spare],i:h.i};
+ if(h.r.length>1&&!pecked(h)){h.r.splice(h.i,1);if(h.spare.length)h.r.splice(h.r.length,0,h.spare.shift());h.i=0;const pk=h.r.findIndex(x=>x.startsWith(X));if(pk==0)h.r.push(h.r.shift())}
+ never.add(w);draw();const n=$('#note');n.innerHTML='';const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{Object.assign(h,before);never.delete(w);n.textContent='';draw()};
+ n.append(`"${plain(w)}" will not be suggested again. `,b)}
 $('#keys').innerHTML=['qwertyuiop','asdfghjkl','zxcvbnm'].map(r=>`<div class="kr">${[...r].map(c=>`<div class="k" id="k-${c}"><i>${c}</i></div>`).join('')}</div>`).join('')+'<svg></svg>';
 let run=0;async function how_(w){const id=++run,svg=$('#keys svg'),L='qwertasdfgzxcvb',b=$('#keys').getBoundingClientRect();svg.innerHTML='';const g=[];
  for(const c of w.toLowerCase()){if(!/[a-z]/.test(c))continue;const s=L.includes(c)?'l':'r',p=g[g.length-1];if(p&&p.s==s&&p.c[p.c.length-1]!=c)p.c.push(c);else g.push({s,c:[c]})}
@@ -69,9 +76,7 @@ let run=0;async function how_(w){const id=++run,svg=$('#keys svg'),L='qwertasdfg
   else{e.setAttribute('cx',P[0][0]);e.setAttribute('cy',P[0][1]);e.setAttribute('r',15);e.setAttribute('style',`fill:${col};opacity:.75`);svg.append(e)}
   await new Promise(r=>setTimeout(r,250*P.length+120));if(id!=run)return}
  setTimeout(()=>{if(id==run)svg.innerHTML=''},2500)}
-$('#styles').innerHTML=[['A','A. Slider'],['B','B. Buttons'],['C','C. Icons']].map(([k,t])=>`<button data-s="${k}" aria-pressed="${k==style}">${t}</button>`).join('');
-$('#styles').onclick=e=>{const s=e.target.dataset.s;if(!s)return;style=s;document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s));menu(H.length-1)};
-$('#next').onclick=()=>{H.forEach(h=>{delete h.covers});H.push(mk(MORE[more++%MORE.length]));draw()};
-$('#peck').onclick=()=>{H.push(mk(['or','of','it']),mk(['I','','']),mk(['do','so',X+'chorizo'],{covers:3}));draw()};
-$('#reset').onclick=()=>{$('#menu').hidden=true;reset()};reset();
+$('#next').onclick=()=>{const l=H[H.length-1];if(l.lead&&!pecked(l)){l.r=l.r.filter(x=>!x.startsWith(X));l.i%=l.r.length;delete l.lead}H.push(mk(MORE[more++%MORE.length]));cur=H.length-1;draw()};
+$('#peck').onclick=()=>{const lead=[mk(['or','it','of']),mk(['I'])];H.push(...lead,mk(['do',X+'chorizo','so'],{lead}));cur=H.length-1;draw()};
+$('#reset').onclick=reset;reset();
 </script></body></html>

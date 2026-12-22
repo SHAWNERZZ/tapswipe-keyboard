@@ -17,45 +17,45 @@ Nintype. The look, the menu and the scoring are our own.
 - Clipboard and autofill chips still take the strip over until you type.
 - Password fields: no history. Nothing in the strip is saved. It clears when the text box closes.
 
-## Swapping a word
+## Rolling through a word's readings
 
-- Swipe up on a word: the reading below moves into the text. Swipe down: the one above does. The strip
-  follows the finger. The old word takes the free place, so the opposite swipe brings it back.
-- Works on every word in the strip while its text is unchanged. The keyboard checks the text first. A
-  word edited by hand leaves the strip, and so do the words before it.
-- An open word that you swap is final, and so are the words before it. Later strokes cannot change it.
-- Learning follows the swap: the old word gives its use back, the new one is learned.
+- Each word is a roller with up to three readings. Swipe up: the one below comes to the middle and into
+  the text, the middle one goes up, and the top one goes round to the bottom. Swipe down: the
+  opposite. Three swipes one way come back to the start. With two readings it goes back and forth.
+- The strip follows the finger. Every word in it can roll while its text is unchanged. The keyboard checks
+  the text first. A word edited by hand leaves the strip, and so do the words before it.
+- An open word that you roll is final, and so are the words before it. Later strokes cannot change it.
+- Learning follows the roll, once you go on typing: only the reading you leave in place is learned.
 
 ## The Peck reading, and joined words
 
-- When the last strokes are taps, the newest word gets the letters as typed, with the crosshair. There
-  is one Peck reading: every tap back to the last space or swipe, up to 32.
+- When the last strokes are taps, the letters as typed are one of the newest word's readings, with the
+  crosshair. There is one Peck reading: every tap back to the last space or swipe, up to 32. It sits
+  below, so one swipe up picks it.
 - If the taps read as several words ("or I do"), a line under them shows what the Peck reading
-  replaces. A swap turns them into one word, in the text and in the strip. Swapping back restores them.
+  replaces. Rolling to it turns them into one word, in the text and in the strip. Rolling on restores them.
 - A joined word ("any more" to "anymore") works the same way.
 - Order when there are more than two: Peck, joined word, next best reading.
 - Taps that read as no word ("b"): the crosshair word stands alone at the right. A swipe picks it.
 
-## Tap and hold
+## Tap
 
-- Hold: the word menu.
-- Tap: nothing in the first version, so a stray touch changes nothing. Idea to try later: a tap puts
-  the cursor at the end of that word, to fix it by hand.
+A tap puts the cursor at the end of that word. The strip marks the word. What you type next goes in there,
+in the text and in the strip; backspace works on that word. A tap on the newest word goes back to the end.
 
-## The word menu
+## The word menu (hold)
 
-One card, above the word, with three parts:
+- **Strength**, 0 to 100, with a bar. 50 is the dictionary's own rating. Typing the word often adds up to
+  30. A line says where the number comes from: "Typed 23 times: +30. Your changes: -5."
+- **Less** and **More** change it by 5 a press; holding the button keeps going. No fixed levels.
+- **Show me how** plays the word on the keys, one color per thumb.
+- **Never suggest** is its own button. It takes the word out of the text and puts the next best reading
+  in its place; a fourth reading fills the gap. Undo shows for a few seconds. A word with no other
+  reading stays in the text and is only blocked from now on. It can still be typed with Peck, and
+  restored in FUTO's list of blocked words.
 
-1. The word, and in plain words what the keyboard knows: "Typed 23 times", "New word", "You taught this".
-2. How easily it wins. Three ideas, all in the mockup:
-   - **A. Slider (recommended).** Never, Less, Normal, More. It shows the current state and changes it
-     in one control. "Never" is the delete.
-   - **B. Buttons.** More, Less, Never suggest, with the state as a line of text.
-   - **C. Icon row.** Smallest; needs learning.
-3. **Show me how**: plays the word on the keys, one color per thumb.
-
-"Never" shows Undo for a few seconds. The word stays in FUTO's list of blocked words, where it can be
-restored. It can still be typed with Peck.
+Rejected: a slider (the user finds it too much for three levels, and Never is an action, not a level);
+fixed levels (too coarse); an icon row (needs learning); Nintype's dots.
 
 ## "Show me how"
 
@@ -67,10 +67,13 @@ key in a row play as a swipe and a tap. The tutorial uses the same player.
 
 - **History:** a list kept by `TapSwipeSpaceless` and `InputLogic`: text, other readings, position. The
   scorer already has the next best words when a word becomes final (`lastWordsFor`), so no extra decode.
-- **Swap in the text:** mark the word, replace it, put the cursor back. Risk: some apps handle this
-  badly. Test in several; where it fails, the word does not swap.
-- **Votes:** one more term in `TapSwipePersonal.wordBonus`, which every decode path uses. More +4, Less
-  -4 to start; tune in the lab. Kept in their own small file, so clearing the history keeps them.
+- **Changing a word in the text:** mark the word, replace it, put the cursor back. Risk: some apps handle this
+  badly. Test in several; where it fails, the word does not roll.
+- **Strength:** votes are one more term in `TapSwipePersonal.wordBonus`, which every decode path uses.
+  5 on the scale is 1 point of score; use gives up to 6 points today, so 30 on the scale. Close calls
+  are often under 1 point and clear ones over 5, so one press settles near ties and several change a
+  habit. Check the step in the lab. Kept in their own file, so clearing the history keeps them.
+- **Readings:** four per word, not three, so Never has one to move in.
 - **Never:** FUTO's `SuggestionBlacklist`. The spaceless scorer does not check it today, nor
   FUTO's setting that blocks offensive words. It must check both. Fix this before v0.10.0 either way.
 - **Strip:** a new composable beside `SuggestionItems` in `ActionBar.kt`. The height is used in the
@@ -78,11 +81,11 @@ key in a row play as a swipe and a tap. The tutorial uses the same player.
 
 ## Order of work
 
-1. The strip, its setting, the history, and swapping words.
+1. The strip, its setting, the history, the roller, and tap to move the cursor.
 2. One Peck reading. Remove the short choice and the **Pin Peck mode** setting (backup first). A button
    already pinned stays.
-3. The word menu, votes and Never.
+3. The word menu, Strength and Never.
 4. "Show me how". Then the tutorial and the setup button.
-5. Later: the strip follows the cursor when you slide it back with the space bar; tap to move there.
+5. Later: the strip follows the cursor when you slide it back with the space bar, to reach older words.
 
 Each step ships as a dev build to try. The old strip stays the default until the new one feels right.

@@ -8,12 +8,11 @@ drop a task. Date each Done entry.
 Asked 2026-12-21, in this order:
 
 1. **Suggestion strip revamp: a word history.** Defined by the user 2026-12-21. Design and mockup:
-   `docs/strip/`. Next: the user confirms it and picks a menu style, then build in its order of work. Inspired by Nintype, not a copy.
+   `docs/strip/`. Next: the user confirms it (second draft 2026-12-21:
+   roller, tap for the cursor, Strength with buttons), then build in its order of work. Inspired by Nintype, not a copy.
    - A setting replaces the FUTO strip with the new one. The strip is taller.
    - It shows the words typed. The newest is at the far right; committed words move left.
-   - Each word has two other readings, one above and one below. A swipe up or down on a word swaps
-     it: the new word goes into the text and the old one takes its place in the strip, so another
-     swipe brings it back.
+   - Each word is a roller of up to three readings; swipes turn it and loop.
    - The Peck reading is one of the variants, with the crosshair, on the far-right word. When the
      taps read as several words, picking it replaces all of them, in the text and in the strip.
      Test how this looks.
