@@ -1171,3 +1171,11 @@ with a clear answer ("town" and "happy" differ).
 - Rejected: a cost by plain distance. With one cost for all hops it gave the four words but cut long single
   swipes ("great" lost its t). With a lower cost for a swipe nothing interrupts, "what" became w-a-t and h.
   Also rejected: a list of words with fixed answers.
+
+## 2026-12-22. Show me how: join one thumb's short swipes
+
+A thumb that has swiped pays 0.4 extra to start another stroke. "garbage" went from four strokes to two.
+On the emulator, 15 words three times each: 45 of 45 read right, 39 before.
+
+- Rejected: charging only a second swipe. Words then broke into extra taps ("weekend", "coffee").
+- Rejected: 0.5. It also joins "breakfast" (still two left swipes), but breaks "coffee" into taps.

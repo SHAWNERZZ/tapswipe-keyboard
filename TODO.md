@@ -130,6 +130,7 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Show me how: short swipes of one thumb join into one.
 - 2026-12-22: Show me how: both thumbs may swipe at once; two strokes for a whole word are preferred.
 - 2026-12-22: Show me how: more swipes, thumbs may cross the middle and tap during a swipe. Menu has a ✕.
 - 2026-12-22: Strip: an earlier word can be swapped without a tap on it first, also in Compose apps.

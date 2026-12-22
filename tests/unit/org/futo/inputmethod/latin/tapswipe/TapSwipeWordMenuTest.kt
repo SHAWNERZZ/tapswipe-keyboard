@@ -25,6 +25,13 @@ class TapSwipeWordMenuTest {
         assertEquals("Left swipes w-a while right swipes h-t", TapSwipeHowTo.describe(TapSwipeHowTo.strokes("what")))
     }
 
+    @Test fun `short swipes of one thumb nearby become one`() {
+        assertEquals("Rgbg Larae", how("garbage"))
+        assertEquals("Rbg La Lgage", how("baggage"))
+        assertEquals("Lsetes Romim", how("sometimes"))
+    }
+
+
     @Test fun `letters far apart are taps while the other thumb swipes`() {
         assertEquals("Lc Rhoio Lr Lz", how("chorizo"))
         assertEquals("Left taps c, right swipes h-o-i-o while left taps r, z",

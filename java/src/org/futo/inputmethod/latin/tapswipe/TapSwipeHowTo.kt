@@ -7,6 +7,8 @@ package org.futo.inputmethod.latin.tapswipe
  * - A swipe is cheap while the other thumb rests. When the thumbs take turns, each hop costs by its
  *   length and by the wait. So letters close together join up ("wa" and "ht" of "what"), and
  *   letters far apart are taps ("c", "r", "z" of "chorizo").
+ * - A thumb that has swiped pays extra to start again, so its short swipes nearby become one ("arae" of
+ *   "garbage").
  * - A thumb may cross the middle a little ("thi" of "this").
  *
  * The costs were fitted to examples and recorded typing tests: docs/decisions.md, 2026-12-22.
@@ -27,6 +29,8 @@ object TapSwipeHowTo {
     private const val WAIT = 0.4f
     /** A thumb lifts and lands again, though it could have swiped on. */
     private const val SAME_THUMB = 1f
+    /** A thumb starts another stroke after a swipe. */
+    private const val AFTER_SWIPE = 0.4f
     /** The word needs more than two strokes. */
     private const val THIRD_STROKE = 0.3f
 
@@ -37,8 +41,8 @@ object TapSwipeHowTo {
         }
     }
 
-    /** What a thumb did last: a key, and the stroke it was part of. */
-    private data class Thumb(val key: Char, val stroke: Int)
+    /** What a thumb did last: a key, and the stroke it was part of. [swiped]: it has made a swipe. */
+    private data class Thumb(val key: Char, val stroke: Int, val swiped: Boolean)
     /** [last]: the thumb of the last letter (0 left, 1 right). [run]: letters that thumb typed in a row. */
     private data class State(val last: Int, val left: Thumb?, val right: Thumb?, val run: Int, val strokes: Int)
     private class Plan(val cost: Float, val strokes: List<Stroke>)
@@ -53,15 +57,17 @@ object TapSwipeHowTo {
                 val same = thumb == s.last
                 val mine = if (thumb == 0) s.left else s.right
                 val other = if (thumb == 0) s.right else s.left
-                fun add(stroke: Int, cost: Float, strokes: List<Stroke>) {
-                    val now = Thumb(c, stroke)
+                fun add(stroke: Int, swiped: Boolean, cost: Float, strokes: List<Stroke>) {
+                    val now = Thumb(c, stroke, swiped)
                     val state = State(thumb, if (thumb == 0) now else other, if (thumb == 0) other else now,
                         if (same) s.run + 1 else 1, minOf(strokes.size, 3))
                     val best = next[state]
                     if (best == null || cost < best.cost - 1e-5f) next[state] = Plan(cost, strokes)
                 }
                 val cost = plan.cost + REACH * square(maxOf(0f, past(c, thumb)))
-                add(plan.strokes.size, cost + 1 + (if (same) SAME_THUMB else 0f) + (if (plan.strokes.size == 2) THIRD_STROKE else 0f),
+                val swiped = mine?.swiped == true
+                add(plan.strokes.size, swiped, cost + 1 + (if (same) SAME_THUMB else 0f) + (if (swiped) AFTER_SWIPE else 0f) +
+                    (if (plan.strokes.size == 2) THIRD_STROKE else 0f),
                     plan.strokes + Stroke(thumb == 0, c.toString(), listOf(i)))
                 // A double letter needs a second stroke: the decoder reads one pass over a key as one letter.
                 if (mine == null || mine.key == c) continue
@@ -71,7 +77,7 @@ object TapSwipeHowTo {
                 val longer = plan.strokes.toMutableList()
                 longer[mine.stroke] = Stroke(old.left, old.keys + c, old.at + i)
                 val hop = hopSquared(mine.key, c)
-                add(mine.stroke, cost + if (same) HOP * hop else HOP_BETWEEN * hop + WAIT * s.run, longer)
+                add(mine.stroke, true, cost + if (same) HOP * hop else HOP_BETWEEN * hop + WAIT * s.run, longer)
             }
             plans = next
         }

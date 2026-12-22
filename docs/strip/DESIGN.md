@@ -69,7 +69,8 @@ fixed levels (too coarse); an icon row (needs learning); Nintype's dots.
 The guide finds the cheapest way to share the letters between the thumbs. Each stroke costs, so it
 prefers swipes, best of all two for the whole word. Both thumbs may swipe at once when each has letters
 close together ("what": w-a and h-t; "world": w-r-d and o-l). Letters far apart are taps while the other
-thumb swipes ("chorizo": tap c, swipe h-o-i-o, tap r and z on the way). A thumb may cross the middle a
+thumb swipes ("chorizo": tap c, swipe h-o-i-o, tap r and z on the way). Short swipes of one
+thumb nearby join into one ("garbage": a-r-a-e and g-b-g). A thumb may cross the middle a
 little ("thi" of "this", then a tap on s). A double letter takes two strokes. The keys play it slowly, then once at typing speed. The tutorial uses the same player.
 
 ## How it fits the code
