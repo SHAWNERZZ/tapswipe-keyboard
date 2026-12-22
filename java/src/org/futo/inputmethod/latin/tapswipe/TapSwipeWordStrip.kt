@@ -4,6 +4,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.TapSwipeWordStripSetting
 import org.futo.inputmethod.latin.inputlogic.InputLogic
 import org.futo.inputmethod.latin.uix.DataStoreHelper
@@ -31,6 +35,8 @@ object TapSwipeWordStrip {
         private set
 
     private val history = TapSwipeWordHistory()
+    /** One at a time, so a quick Undo cannot be overtaken by the change it takes back. */
+    private val settings = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
     private val main = Handler(Looper.getMainLooper())
     private val refreshTask = Runnable { refresh() }
     private var cursor = 0
@@ -45,6 +51,8 @@ object TapSwipeWordStrip {
     private val rolledPecks = HashSet<String>()
 
     fun onStartInputView(spaceless: Boolean, restarting: Boolean) {
+        endMenu()
+        TapSwipeSpaceless.context?.let { TapSwipeWordVotes.load(it) }
         finishRolls()
         active = spaceless && try { DataStoreHelper.getSetting(TapSwipeWordStripSetting) } catch (e: Exception) { false }
         if (!restarting) history.clear()
@@ -54,6 +62,7 @@ object TapSwipeWordStrip {
     }
 
     fun onFinishInputView() {
+        endMenu()
         finishRolls()
         main.removeCallbacks(refreshTask)
         history.clear()
@@ -114,12 +123,18 @@ object TapSwipeWordStrip {
     /** A swipe on [chip]: [up] brings the reading below into the text. False when nothing changed. */
     fun roll(chip: TapSwipeWordHistory.Chip, up: Boolean): Boolean {
         val was = chip.word ?: return false
-        val shownText = was.text
+        return change(was.start, was.text) { word -> word?.let { history.roll(it, up) } }
+    }
+
+    /**
+     * Makes the change [plan] gives for the word at [start] that reads [shownText] (null: it is
+     * gone), in the field and in the strip. False when nothing changed.
+     */
+    private fun change(start: Int, shownText: String?, plan: (TapSwipeWordHistory.Word?) -> TapSwipeWordHistory.Edit?): Boolean {
         // The open words are final now: later strokes must not change what the user chose.
         TapSwipeSpaceless.commitForStrip()
         if (!read()) return false
-        val word = history.find(was.start, shownText)
-        val edit = word?.let { history.roll(it, up) }
+        val edit = plan(shownText?.let { history.find(start, it) })
         val il = InputLogic.latest()
         // The strokes of a word the user rolls away are no evidence for its key positions.
         TapSwipeSpaceless.dropReopen(edit?.old?.split(' ') ?: emptyList())
@@ -139,7 +154,7 @@ object TapSwipeWordStrip {
         if (at >= 0 && at + edit.old.length <= rolledNow.length)
             rolledNow = rolledNow.replaceRange(at, at + edit.old.length, edit.text)
         history.applied(edit)
-        if (word.shown.peck) rolledPecks.add(word.text.substringAfterLast(' '))
+        if (edit.word.shown.peck) rolledPecks.add(edit.word.text.substringAfterLast(' '))
         if (TapSwipeDebug.logText) Log.d(TAG, "rolled ${edit.old} to ${edit.text}")
         refresh()
         return true
@@ -193,5 +208,114 @@ object TapSwipeWordStrip {
             Log.d(TAG, "learn ${added.map { it.first }} instead of ${gone.map { it.first }}")
         for ((w, prev) in gone) il.spacelessForget(w, prev)
         for ((w, prev) in added) il.spacelessLearn(listOf(w), prev, w.takeIf { it in pecks })
+    }
+
+    // ---- The word menu (a hold on a word; drawn by uix/WordMenu.kt) ----
+
+    /**
+     * [count], [steps]: how often the word was typed, and the user's presses of More (less than 0: Less).
+     * [undo]: the menu before the last Reset. [forget]: Reset history was pressed; the history goes
+     * when the menu closes, so Undo has nothing to rebuild. [banned]: Never was pressed. [demo]: Show me
+     * how is playing.
+     */
+    data class Menu(val word: String, val count: Int, val steps: Int, val undo: Menu? = null,
+                    val forget: Boolean = false, val banned: Boolean = false, val demo: Boolean = false,
+                    internal val start: Int = -1, internal val shown: String? = null)
+
+    val menu = mutableStateOf<Menu?>(null)
+
+    /** The word Never replaced, and the reading it had, for Undo. */
+    private var bannedWord: TapSwipeWordHistory.Word? = null
+    private var bannedReading: TapSwipeWordHistory.Option? = null
+
+    private fun show(m: Menu?) {
+        menu.value = m
+        if (m != null && TapSwipeDebug.logText) Log.d(TAG, "menu ${m.word} strength " +
+            "${TapSwipeWordVotes.strength(m.count, m.steps)} count ${m.count} steps ${m.steps} " +
+            "pairs ${TapSwipeWordHistory.wordsWithContext(history.windowText).filter { it.first == m.word }
+                .sumOf { (w, prev) -> if (prev == null) 0 else TapSwipePersonal.pairCount(prev, w) }}")
+    }
+
+    fun openMenu(chip: TapSwipeWordHistory.Chip) {
+        // "test," is about "test"; "plan b" about its last word.
+        val word = (chip.word?.text ?: chip.text).split(' ').last().trim { !TapSwipeWordHistory.isWordChar(it) }
+        if (word.none { it.isLetter() }) return
+        TapSwipeSpaceless.context?.let { TapSwipeWordVotes.load(it) }
+        show(Menu(word, TapSwipePersonal.wordCount(word), TapSwipeWordVotes.steps(word),
+            start = chip.word?.start ?: -1, shown = chip.word?.text))
+    }
+
+    private fun setSteps(m: Menu, steps: Int) = TapSwipeWordVotes.set(TapSwipeSpaceless.context, m.word, steps)
+
+    fun vote(up: Boolean) {
+        val m = menu.value ?: return
+        val steps = TapSwipeWordVotes.press(m.count, m.steps, up)
+        setSteps(m, steps)
+        show(m.copy(steps = steps, undo = null))
+    }
+
+    /** First the user's changes; when there are none, the learned history. */
+    fun reset() {
+        val m = menu.value ?: return
+        if (m.steps != 0) { setSteps(m, 0); show(m.copy(steps = 0, undo = m)) }
+        else show(m.copy(count = 0, forget = true, undo = m))
+    }
+
+    fun undoReset() {
+        val old = menu.value?.undo ?: return
+        setSteps(old, old.steps)
+        show(old)
+    }
+
+    fun showHow() { show(menu.value?.copy(demo = true)) }
+    fun endHow() { show(menu.value?.copy(demo = false)) }
+
+    /** Never suggest: the word is blocked, and the next best reading takes its place in the text. */
+    fun ban() {
+        val m = menu.value ?: return
+        setBlocked(m.word, true)
+        bannedWord = null
+        change(m.start, m.shown) { w ->
+            bannedWord = w
+            bannedReading = w?.shown
+            history.ban(m.word, w)
+        }
+        show(m.copy(banned = true))
+    }
+
+    fun undoBan() {
+        val m = menu.value ?: return
+        setBlocked(m.word, false)
+        val w = bannedWord
+        change(w?.start ?: -1, w?.text) { history.unban(m.word, it, bannedReading) }
+        closeMenu()
+    }
+
+    private fun setBlocked(word: String, blocked: Boolean) {
+        val context = TapSwipeSpaceless.context ?: return
+        settings.launch {
+            if (blocked) SuggestionBlacklist.addToBlacklistSetting(context, word.lowercase())
+            else SuggestionBlacklist.removeFromBlacklistSetting(context, word.lowercase())
+        }
+    }
+
+    private fun endMenu() {
+        if (menu.value?.demo == true) endHow()
+        closeMenu()
+    }
+
+    /** A tap beside the menu, or the keyboard goes away. While the demo plays, only the demo ends. */
+    fun closeMenu() {
+        val m = menu.value ?: return
+        if (m.demo) return endHow()
+        menu.value = null
+        bannedWord = null
+        if (m.forget) {
+            // Words typed just now are learned first, or they would come back after the reset.
+            TapSwipeSpaceless.commitForStrip()
+            TapSwipeSpaceless.dropReopen()
+            finishRolls()
+            InputLogic.latest()?.spacelessForgetWord(m.word)
+        }
     }
 }

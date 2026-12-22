@@ -19,7 +19,7 @@ class TapSwipeWordHistory {
 
     /**
      * A word (or the words of one reading) with its [readings], best first. The first [RING] turn as
-     * a ring; the rest fill in when the Peck reading goes ([dropPecks]).
+     * a ring; the rest fill in when the Peck reading goes ([dropPecks]) or the user bans one ([ban]).
      */
     class Word(@JvmField var start: Int, private val readings: List<Option>) {
         @JvmField var ring = readings.take(RING)
@@ -32,18 +32,30 @@ class TapSwipeWordHistory {
         val end: Int get() = start + text.length
         val shown: Option get() = ring[at]
 
+        private var peckGone = false
+
         internal fun dropPeck(): Boolean {
-            val now = shown
-            if (now.peck || ring.none { it.peck }) return false
-            ring = readings.filter { !it.peck }.take(RING)
-            at = ring.indexOf(now)
+            if (shown.peck || ring.none { it.peck }) return false
+            peckGone = true
+            refill(emptySet())
             return true
+        }
+
+        internal fun allowed(banned: Set<String>) =
+            readings.filter { !(peckGone && it.peck) && it.text.lowercase() !in banned }.take(RING)
+
+        /** The ring without [banned] readings. The one in the text stays, whatever it is. */
+        internal fun refill(banned: Set<String>) {
+            val now = shown
+            val left = allowed(banned)
+            ring = if (now in left) left else (listOf(now) + left).take(RING)
+            at = ring.indexOf(now)
         }
     }
 
     /** A change to make in the field: [start] until [end], which reads [old], becomes [text]. */
     class Edit(@JvmField val start: Int, @JvmField val end: Int, @JvmField val old: String, @JvmField val text: String,
-               internal val word: Word, internal val at: Int, internal val wordStart: Int,
+               internal val word: Word, internal val ring: List<Option>, internal val at: Int, internal val wordStart: Int,
                internal val under: String, internal val underWords: List<Word>, internal val restored: List<Word>)
 
     /** One place in the strip. [above] and [below] are null when there is no such reading. */
@@ -63,7 +75,7 @@ class TapSwipeWordHistory {
     /** Whether any word has readings: nothing to undo or learn otherwise. */
     val isEmpty: Boolean get() = words.isEmpty()
 
-    fun clear() { base = 0; text = ""; words.clear() }
+    fun clear() { base = 0; text = ""; words.clear(); banned.clear() }
 
     /** The field reads [newText] from position [newBase]. Words move with their text. */
     fun update(newBase: Int, newText: String) {
@@ -180,14 +192,38 @@ class TapSwipeWordHistory {
         val n = w.ring.size
         for (step in 1 until n) {
             val at = Math.floorMod(w.at + if (up) step else -step, n)
-            edit(w, at)?.let { return it }
+            edit(w, w.ring, at)?.let { return it }
         }
         return null
     }
 
-    private fun edit(w: Word, at: Int): Edit? {
+    /** Readings the user banned from the strip while it is open: lower case. */
+    private val banned = HashSet<String>()
+
+    /**
+     * No word offers [text] any more. Returns the change that puts the best other reading of [w] in
+     * its place, or null when [w] has none, or is null.
+     */
+    fun ban(text: String, w: Word?): Edit? {
+        banned.add(text.lowercase())
+        words.forEach { it.refill(banned) }
+        if (w == null) return null
+        val ring = w.allowed(banned).filter { it !== w.shown && !it.peck }
+        return ring.indices.firstNotNullOfOrNull { edit(w, ring, it) }
+    }
+
+    /** Takes [ban] back. Returns the change that puts [was] back in [w], if it had been replaced. */
+    fun unban(text: String, w: Word?, was: Option?): Edit? {
+        banned.remove(text.lowercase())
+        words.forEach { it.refill(banned) }
+        if (w == null || was == null || w.shown === was) return null
+        val at = w.ring.indexOf(was)
+        return if (at < 0) null else edit(w, w.ring, at)
+    }
+
+    private fun edit(w: Word, ring: List<Option>, at: Int): Edit? {
         if (!stands(w)) return null
-        val next = w.ring[at]
+        val next = ring[at]
         // The line before the word as it was before any reading replaced several words.
         val before = text.substring(0, w.start - base) + w.under
         var q = before.length
@@ -203,7 +239,7 @@ class TapSwipeWordHistory {
         val inUnder = w.underWords.partition { it.start - base >= q }
         val outside = words.filter { it !== w && it.start - base >= q && it.start < w.start }
         return Edit(base + from, w.end, text.substring(from, w.end - base), before.substring(from, q) + next.text,
-            w, at, base + q, before.substring(q), outside + inUnder.first, inUnder.second)
+            w, ring, at, base + q, before.substring(q), outside + inUnder.first, inUnder.second)
     }
 
     /** The field took [e]. */
@@ -214,6 +250,7 @@ class TapSwipeWordHistory {
         for (o in words) if (o !== e.word && o.start >= e.end) move(o, by)
         words.addAll(e.restored)
         e.word.run {
+            ring = e.ring
             at = e.at
             start = e.wordStart
             text = ring[e.at].text

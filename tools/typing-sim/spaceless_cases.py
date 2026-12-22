@@ -4,7 +4,7 @@ The state machine in TapSwipeSpaceless (commit, reopen, backspace, the s rule, S
 needs a running keyboard, so unit tests cannot reach it. Run with the emulator up and the current
 build installed (`pipenv run python sim.py emulator ready`):
 
-    pipenv run python spaceless_cases.py [NAME_FILTER[,NAME_FILTER...]]
+    pipenv run python spaceless_cases.py [NAME_FILTER[,NAME_FILTER...]] [--strip] [--seed=N]
 
 Each case is a list of steps:
     word      swipe the word (one letter: a tap), 250 ms after the last stroke
@@ -22,6 +22,9 @@ Each case is a list of steps:
     u=word    word history strip: swipe up on the word; d=word swipes down. The text must change to
               the reading the strip showed below (above) it
     t=word    word history strip: tap the word. In these, $ is the last word, * the word just rolled to
+    h=word    hold the word on the strip: opens its menu
+    b=tag     tap a button of the menu (less, more, reset, undo, how, never, done); B=tag holds it 2.5 s;
+              b=close taps beside the menu
     ,         the comma gesture: a slide from c to the space bar
 
 The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
@@ -123,6 +126,20 @@ STRIP_CASES = [
     ("roll forgets", "we like that u=that then", None, {"forgets": ["that"]}),
     ("roll incognito", "we like that u=that then", None, {"forgets": [], "nolearn": True}),
     ("no reopen after roll", "we like that u=that u=* u=* <", "We like"),
+    # The word menu. Votes and the history last between cases: each case puts them back.
+    ("menu votes", "this is a test h=test b=more b=more b=less b=reset", "This is a test",
+     {"striplog": ["steps 2", "steps 1"], "lastmenu": "steps 0"}),
+    ("menu undo reset", "this is a test h=test b=more b=reset b=undo b=reset", "This is a test",
+     {"striplog": ["steps 1"], "lastmenu": "steps 0"}),
+    ("menu weak word loses", "this is a test h=test B=less b=close _ this is a test h=test b=reset", None,
+     {"striplog": ["strength 0 "], "lastmenu": "steps 0", "endsnot": "test"}),
+    ("menu history", "we like cake _ now h=cake b=reset b=undo b=close then", None,
+     {"striplog": ["count 1 ", "count 0 "], "lastmenu": "count "}),
+    ("menu history gone", "we like cake _ now h=cake b=reset b=close h=cake", None, {"lastmenu": "count 0 steps 0 pairs 0"}),
+    ("menu never undo", "this is a book h=book b=never b=undo", "This is a book", {"striplog": ["rolled book to"]}),
+    ("menu never", "this is a book now h=book b=never b=done _ this is a book", None,
+     {"never": ["book"], "striplog": ["rolled book to"]}),
+    ("menu how", "we should h=should b=how", "We should"),
     ("tap then type", "this is test t=is not", "This is not test"),
     ("tap then back", "this is test t=is t=test now", "This is test now"),
     ("tap then delete", "this is test t=is <", "This i test"),
@@ -141,7 +158,7 @@ def main():
     # The keyboard logs its readings only when asked; a failing case is easier to read with them.
     dev.sh(f"am broadcast -a org.futo.inputmethod.latin.tapswipe.SET_LOG --ez on true -p {PKG}")
     p = finger.FingerParams()
-    rng = random.Random(3)
+    rng = random.Random(int(next((a[7:] for a in sys.argv if a.startswith("--seed=")), 3)))
 
     def key_tap(code, t):
         k = L.key_by_code(code)
@@ -202,7 +219,20 @@ def main():
         strokes, t = [], 0.0
         rolled, wrong, first = "", [], None
         for w in steps.split():
-            if w[:2] in ("u=", "d=", "t="):
+            if w[:2] in ("b=", "B="):
+                x, y = 540, 2240
+                if w != "b=close":
+                    at = [x.split(": button ")[1].split() for x in dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip",
+                          check=False).splitlines() if ": button " in x]
+                    at = [a for a in at if a[0] == w[2:]]
+                    if not at:
+                        wrong.append(f"no button {w[2:]}")
+                        break
+                    x, y = at[-1][1:]
+                dev.sh(f"input swipe {x} {y} {x} {y} {2500 if w[0] == 'B' else 60}")
+                time.sleep(0.8)
+                continue
+            if w[:2] in ("u=", "d=", "t=", "h="):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
                 word = rolled if w[2:] == "*" else w[2:]
@@ -213,6 +243,10 @@ def main():
                 except RuntimeError as e:
                     wrong.append(str(e))
                     break
+                if w[0] == "h":
+                    dev.sh(f"input swipe {x} {y} {x} {y} 700")
+                    time.sleep(0.8)
+                    continue
                 if w[0] == "t":
                     dev.sh(f"input tap {x} {y}")
                     time.sleep(1)
@@ -231,7 +265,11 @@ def main():
                     want_now = before[:i] + rolled + before[i + len(word):]
                     if after != want_now:
                         wrong.append(f"{w}: {after!r}, want {want_now!r}")
-                rolled = rolled.split()[-1]
+                # Several words are one chip only as a Peck reading ("plan b"); else each is its own.
+                try:
+                    chip(rolled)
+                except RuntimeError:
+                    rolled = rolled.split()[-1]
                 continue
             if w in ("<", "<h", "_", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=")):
                 play(strokes, 2.5)
@@ -298,6 +336,12 @@ def main():
         slog = dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip", check=False)
         problems = wrong + [f"no log {x!r}" for x in checks.get("striplog", []) if x not in slog]
         problems += [f"log {x!r}" for x in checks.get("nostriplog", []) if x in slog]
+        if "lastmenu" in checks:
+            last = ([x for x in slog.splitlines() if ": menu " in x] or [""])[-1]
+            if checks["lastmenu"] not in last + " ":
+                problems.append(f"menu {last[-60:]!r}")
+        if "endsnot" in checks and got.lower().endswith(checks["endsnot"]):
+            problems.append(f"still ends in {checks['endsnot']}")
         if "laststrip" in checks:
             last = [x for x in slog.splitlines() if ": strip " in x][-1].lower()
             if (checks["laststrip"] in last) == checks.get("nolaststrip", False):

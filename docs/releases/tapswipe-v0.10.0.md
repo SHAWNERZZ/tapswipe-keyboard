@@ -37,6 +37,7 @@ All of it runs on your phone.
 - A taller strip with the words you typed, and other readings above and below each one.
 - Swipe a word up or down to change it, also a word further back.
 - Tap a word to put the cursor there.
+- Hold a word to make it win more or less often, reset it, block it, or see how to type it.
 
 **Backspace**
 - Takes back the last stroke while words are open.

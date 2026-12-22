@@ -243,6 +243,8 @@ object TapSwipeSpaceless {
 
     // ---- The word history strip (TapSwipeWordStrip) ----
 
+    internal val context: android.content.Context? get() = ime()
+
     internal val isStretchOpen: Boolean get() = stretchOpen
 
     /** The strip changes a word or moves the cursor: the open words are final. */
@@ -271,7 +273,7 @@ object TapSwipeSpaceless {
     private fun capitalI(w: String) = if (w == "i" || w.startsWith("i'")) "I" + w.substring(1) else w
 
     /**
-     * Worker thread: three readings (four with a Peck reading) of each word of [best], the word as it stands first. The
+     * Worker thread: up to four readings (one more than the strip shows) of each word of [best], the word as it stands first. The
      * last word also gets the Peck reading of its [taps] last taps ([typed]) and the [join] reading,
      * which may replace several words. Call before the freeze renumbers the groups.
      */
@@ -305,7 +307,7 @@ object TapSwipeSpaceless {
                 if (join != null && real.size > 1) out.add(TapSwipeWordHistory.Option(cap(join, real[real.size - 2]), covers = 2))
             }
             for ((w, _) in sc.words(sp[0], sp[1], ctx)) {
-                if (out.size >= TapSwipeWordHistory.RING + (if (peck != null && i == real.last()) 1 else 0)) break
+                if (out.size >= TapSwipeWordHistory.RING + 1) break
                 val o = cap(withCaps(w, sc.groupCaps(sp[0])), i)
                 if (out.none { it.text.equals(o, ignoreCase = true) }) out.add(TapSwipeWordHistory.Option(o))
             }

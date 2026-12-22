@@ -83,7 +83,8 @@ object TapSwipePersonal {
         return PAIR_WEIGHT * strength(c)
     }
 
-    /** Bonus for one word, for choosing among the decoder's candidates. */
+    /** Bonus for one word, for choosing among the decoder's candidates: its use, and the user's votes. */
     @JvmStatic
-    fun wordBonus(word: String): Float = WORD_WEIGHT * strength(wordCount(word))
+    fun wordBonus(word: String): Float = if (source == null) 0f else
+        WORD_WEIGHT * strength(wordCount(word)) + TapSwipeWordVotes.POINTS * TapSwipeWordVotes.steps(word)
 }

@@ -135,6 +135,26 @@ class TapSwipeWordHistoryTest {
         roll("chorizo", up = false); assertEquals("or I do", field)
     }
 
+    @Test fun `a banned word gives way to the next reading, and undo brings it back`() {
+        type("test a test", ring("test", "text", "rest", "tent"), ring("a"), ring("test", "text", "rest", "tent"))
+        val w = h.chips().last().word!!
+        val was = w.shown
+        val e = h.ban("Test", w)!!
+        field = field.replaceRange(e.start, e.end, e.text); h.applied(e); h.update(0, field)
+        assertEquals("test a text", field)
+        assertEquals("rest/test/text a tent/text/rest", strip())
+        val u = h.unban("Test", w, was)!!
+        field = field.replaceRange(u.start, u.end, u.text); h.applied(u)
+        assertEquals("test a test", field)
+        assertEquals("rest/test/text a rest/test/text", strip())
+    }
+
+    @Test fun `a banned word with no other reading stays`() {
+        type("test", ring("test"))
+        assertNull(h.ban("test", h.chips()[0].word))
+        assertEquals("test", strip())
+    }
+
     @Test fun `words with their context`() {
         assertEquals(listOf("I" to null, "am" to "I", "Go" to null, "on" to "Go"),
             TapSwipeWordHistory.wordsWithContext("I am. Go on"))

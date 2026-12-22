@@ -53,6 +53,12 @@ class SuggestionBlacklist(val settings: Settings, val context: Context, val life
             }
         }
 
+        suspend fun removeFromBlacklistSetting(context: Context, word: String) {
+            context.dataStore.edit {
+                it[SUGGESTION_BLACKLIST.key] = (it[SUGGESTION_BLACKLIST.key] ?: SUGGESTION_BLACKLIST.default) - word
+            }
+        }
+
         @JvmStatic
         fun getCapitalVariants(word: String, locale: Locale = Locale.ROOT): List<String> = listOf(
             word,
@@ -63,7 +69,8 @@ class SuggestionBlacklist(val settings: Settings, val context: Context, val life
     }
 
     fun isWordOk(word: String): Boolean {
-        if(word in userBlacklistedWords) return false
+        // The word menu blocks a word in lower case, which means in any capitals.
+        if(word in userBlacklistedWords || word.lowercase() in userBlacklistedWords) return false
         if(shouldBlockWord(mode, word)) return false
         return true
     }

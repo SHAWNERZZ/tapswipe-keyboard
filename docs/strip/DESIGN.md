@@ -29,6 +29,9 @@ Nintype. The look, the menu and the scoring are our own.
 
 ## The Peck reading, and joined words
 
+- Only on the word being typed. A space, punctuation or the next word takes the Peck reading away, and the
+  next best reading fills its place. A Peck reading you chose stays, so you can still undo it.
+
 - When the last strokes are taps, the letters as typed are one of the newest word's readings, with the
   crosshair. There is one Peck reading: every tap back to the last space or swipe, up to 32. It sits
   below, so one swipe up picks it.
@@ -50,7 +53,8 @@ in the text and in the strip; backspace works on that word. A tap on the newest 
 - **Less** and **More** change it by 5 a press; holding the button keeps going. No fixed levels.
 - **Reset** is there only when there is something to reset. The first press clears your changes
   ("Reset changes"). When there are none, it reads "Reset history": it clears how often you typed the
-  word and its pairs, and Strength goes back to 50. Undo shows for a few seconds after each.
+  word and its pairs, and Strength goes back to 50. Undo shows after each until the menu closes; the
+  history is only cleared then.
 - **Show me how** plays the word on the keys, one color per thumb.
 - **Never suggest** is its own button. It takes the word out of the text and puts the next best reading
   in its place; a fourth reading fills the gap. Undo shows for a few seconds. A word with no other
@@ -88,8 +92,8 @@ key in a row play as a swipe and a tap. The tutorial uses the same player.
 1. The strip, its setting, the history, the roller, and tap to move the cursor. **Built 2026-12-22.**
 2. One Peck reading. Remove the short choice and the **Pin Peck mode** setting (backup first). A button
    already pinned stays.
-3. The word menu, Strength and Never.
-4. "Show me how". Then the tutorial and the setup button.
+3. The word menu, Strength, Reset and Never. **Built 2026-12-22.**
+4. "Show me how": **first version built 2026-12-22.** Then the tutorial and the setup button.
 5. Later: the strip follows the cursor when you slide it back with the space bar, to reach older words.
 
 Each step ships as a dev build to try. The old strip stays the default until the new one feels right.

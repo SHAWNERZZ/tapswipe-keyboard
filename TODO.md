@@ -9,8 +9,10 @@ Asked 2026-12-21, in this order:
 
 1. **Suggestion strip revamp: a word history.** Confirmed by the user 2026-12-21. Design, mockup and
    order of work: `docs/strip/`. Step 1 (strip, roller, tap) is built, off by default: **Word history
-   strip** in the TapSwipe settings. Next: the user tries it, then step 2 (one Peck choice) and step 3
-   (the word menu, with Strength, Reset and Never).
+   strip** in the TapSwipe settings. The word menu (step 3) and a first "Show me how" are built too.
+   Next: the user tries the menu, then step 2 (one Peck choice in the old strip, remove the pin setting).
+   Open: check the size of one vote (1 point of score) against the recordings; does the settings
+   export hold the votes (`tapswipe_word_votes`)?
    - A setting replaces the FUTO strip with the new one. The strip is taller.
    - It shows the words typed. The newest is at the far right; committed words move left.
    - Each word is a roller of up to three readings; swipes turn it and loop.
@@ -128,6 +130,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Word menu on a hold: Strength, Less, More, Reset, Never suggest, first "Show me how".
+- 2026-12-22: Strip: a word no longer sticks off its row after a quick swipe; the Peck reading goes when
+  the word is finished.
 - 2026-12-22: Word history strip, step 1: setting, history, roller, tap to move the cursor. 22 emulator
   cases (`spaceless_cases.py --strip`), 11 unit tests.
 - 2026-12-22: Spaceless typing obeys the blocked-words list and the offensive-words settings.

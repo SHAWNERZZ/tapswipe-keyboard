@@ -1739,6 +1739,16 @@ public final class InputLogic {
         org.futo.inputmethod.latin.tapswipe.TypingTestEvents.backspaceTier("forget_use", word);
     }
 
+    /** The word menu's Reset history: [word] goes from the learned history, in any capitals. */
+    public void spacelessForgetWord(final String word) {
+        for (int i = mFreshWords.size() - 1; i >= 0; i--) {
+            if (mFreshWords.get(i)[0].equalsIgnoreCase(word)) mFreshWords.remove(i);
+        }
+        for (final String form : org.futo.inputmethod.latin.SuggestionBlacklist.getCapitalVariants(word, java.util.Locale.ROOT)) {
+            mIme.removeFromHistory(form, NgramContext.EMPTY_PREV_WORDS_INFO, -1, Constants.NOT_A_CODE);
+        }
+    }
+
     /** Spaceless typing types plain text (the comma gesture). */
     public void spacelessCommitText(final CharSequence text, final boolean phantomSpace) {
         mConnection.beginBatchEdit();

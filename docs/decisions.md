@@ -1120,3 +1120,22 @@ offensive-words and slur settings block. Before, it typed them. Peck still types
 
 - Rejected: filtering the decoder's raw list. A blocked word may be the stem of an allowed one (the
   s rule adds "cats" to "cat").
+
+## 2026-12-22. Word menu: votes, reset and never
+
+- A vote is 5 on the Strength scale and 1 point of score (`TapSwipeWordVotes`), added in
+  `TapSwipePersonal.wordBonus`. Saved in its own preferences file. The step is not yet measured on the
+  recordings.
+- Reset history deletes only when the menu closes, so Undo has nothing to rebuild. Rejected: deleting at
+  once and writing the counts back; the dictionary has no call to set a count.
+- Never stores the word in lower case in FUTO's blocked list, and a lower-case entry now blocks every
+  capital form, also in FUTO's own suggestions. Rejected: storing each form; the list would show
+  the same word three times.
+- Never does not delete the word's history, so restoring the word restores its strength.
+- The menu covers the keys. Rejected: a card above the keyboard, where touches belong to the app.
+
+## 2026-12-22. Strip: the word follows the finger without coroutines
+
+Each finger move started a coroutine that moved the word. One that ran late cancelled the slide back, and the
+word stayed between rows (1 of 24 quick flicks on the emulator; 0 of 72 after). The position is now set
+directly, and one job slides it back.

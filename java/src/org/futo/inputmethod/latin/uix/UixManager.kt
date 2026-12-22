@@ -1352,6 +1352,10 @@ class UixManager(private val latinIME: LatinIME) {
                             }
                             .absoluteOffset { IntOffset(0, keyboardViewOffset.intValue) },
                             hidden = mainKeyboardHidden.value)
+                        val menuView = LocalView.current
+                        if (!mainKeyboardHidden.value) WordMenu {
+                            keyboardManagerForAction.performHapticAndAudioFeedback(Constants.CODE_TAB, menuView)
+                        }
                     }
 
                     if(latinIME.size.value !is FloatingKeyboardSize) {

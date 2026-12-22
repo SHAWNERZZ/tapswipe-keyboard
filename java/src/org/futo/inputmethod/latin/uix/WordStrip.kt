@@ -3,7 +3,8 @@ package org.futo.inputmethod.latin.uix
 import android.util.Log
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -64,7 +65,7 @@ fun stripHeight() = if (TapSwipeWordStrip.shown) WordStripHeight else ActionBarH
 /**
  * The word history strip: the words around the cursor, newest at the right, each with up to two
  * other readings above and below. A swipe up or down on a word turns it to the next reading; a tap
- * puts the cursor there. Behavior: [TapSwipeWordStrip]; design: docs/strip/DESIGN.md.
+ * puts the cursor there; a hold opens the word menu ([WordMenu]). Behavior: [TapSwipeWordStrip]; design: docs/strip/DESIGN.md.
  */
 @Composable
 fun RowScope.WordStrip(state: TapSwipeWordStrip.State, feedback: () -> Unit) {
@@ -90,19 +91,21 @@ fun RowScope.WordStrip(state: TapSwipeWordStrip.State, feedback: () -> Unit) {
     ) {
         state.loose?.let { taps -> item(key = "loose") {
             val chip = TapSwipeWordHistory.Chip(-1, -1, taps, null, null, true, false, false, false, null)
-            WordChip(chip, false, { TapSwipeWordStrip.pickLoose(); feedback(); false }, {})
+            WordChip(chip, false, { TapSwipeWordStrip.pickLoose(); feedback(); false }, {}, {})
         } }
         itemsIndexed(chips.asReversed(), key = { _, c -> c.start }) { i, chip ->
             WordChip(chip, chips.lastIndex - i == state.cursor && extra == 0,
                 { up -> TapSwipeWordStrip.roll(chip, up).also { if (it) feedback() } },
-                { TapSwipeWordStrip.tap(chip); feedback() })
+                { TapSwipeWordStrip.tap(chip); feedback() },
+                { TapSwipeWordStrip.openMenu(chip); feedback() })
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
-                     onRoll: (up: Boolean) -> Boolean, onTap: () -> Unit) {
+                     onRoll: (up: Boolean) -> Boolean, onTap: () -> Unit, onHold: () -> Unit) {
     val colors = LocalKeyboardScheme.current
     val row = with(LocalDensity.current) { RowHeight.toPx() }
     // Set directly, never from a coroutine: a late update from the finger used to cancel the slide back,
@@ -124,7 +127,7 @@ private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
             settle?.cancel()
             settle = scope.launch { animate(y, 0f, animationSpec = tween(120)) { v, _ -> y = v } }
         })
-        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
+        .combinedClickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap, onLongClick = onHold)
         .onGloballyPositioned {
             // For the emulator tests, which have to find a word on the screen. Off by default.
             if (TapSwipeDebug.logText) it.positionOnScreen().let { p ->
