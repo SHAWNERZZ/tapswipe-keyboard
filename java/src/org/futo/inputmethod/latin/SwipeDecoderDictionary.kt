@@ -321,6 +321,12 @@ val TapSwipeSpacelessSetting = SettingsKey(booleanPreferencesKey("tapswipe_space
  */
 val TapSwipeSpacelessWindowSetting = SettingsKey(intPreferencesKey("tapswipe_spaceless_window"), 2)
 
+/**
+ * The word history strip instead of FUTO's suggestion strip, while spaceless typing is in use. See
+ * TapSwipeWordStrip. Off by default until it has been tried.
+ */
+val TapSwipeWordStripSetting = SettingsKey(booleanPreferencesKey("tapswipe_word_strip"), false)
+
 /** What one tap of the backspace key removes. See [TapSwipeBackspaceTapSetting]. */
 object BackspaceTap {
     /** Removes the last gesture of the last word, then whole words for older text. */

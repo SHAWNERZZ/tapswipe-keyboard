@@ -835,6 +835,7 @@ fun ActionBar(
     onQuickClipDismiss: () -> Unit = {},
     needToUseExpandableSuggestionUi: Boolean = false,
     loading: Boolean = false,
+    wordStrip: org.futo.inputmethod.latin.tapswipe.TapSwipeWordStrip.State? = null,
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -851,7 +852,7 @@ fun ActionBar(
                 } else {
                     it
                 }
-            }
+            } + (if (wordStrip != null) WordStripHeight - ActionBarHeight else 0.dp)
         )
         .semantics {
             testTag = "ActionBar"
@@ -863,7 +864,7 @@ fun ActionBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.0f),
+                    .then(if (wordStrip != null) Modifier.height(ActionBarHeight - 1.dp) else Modifier.weight(1.0f)),
                 color = LocalKeyboardScheme.current.keyboardSurfaceDim//actionBarColor()
             ) {
                 ActionItems(onActionActivated, onActionAltActivated)
@@ -911,6 +912,10 @@ fun ActionBar(
                             InlineSuggestions(inlineSuggestions)
                         } else if(quickClipState != null) {
                             QuickClipView(quickClipState, onQuickClipDismiss)
+                        } else if (wordStrip != null) {
+                            WordStrip(wordStrip) {
+                                keyboardManagerForAction?.performHapticAndAudioFeedback(Constants.CODE_TAB, view)
+                            }
                         } else if (words != null) {
                             SuggestionItems(
                                 words,

@@ -19,6 +19,12 @@ Each case is a list of steps:
     !=word    tap the strip choice that reads word, in whichever slot it is
     ~word     Shift right after the last stroke, then the word, with no wait for the reading
     <h        hold backspace for 0.7 s
+    u=word    word history strip: swipe up on the word; d=word swipes down. The text must change to
+              the reading the strip showed below (above) it
+    t=word    word history strip: tap the word. In these, $ is the last word, * the word just rolled to
+    ,         the comma gesture: a slide from c to the space bar
+
+The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
 
 A case may end with checks beyond the text: "log" (lines the keyboard must log), "nolog", "forgets"
 (words whose use a delete gave back, in order), "maxchoice" (longest word in the last choices), and
@@ -27,6 +33,7 @@ A case may end with checks beyond the text: "log" (lines the keyboard must log),
 Exit status 1 if any case fails.
 """
 import random
+import re
 import sys
 import time
 
@@ -67,6 +74,8 @@ CASES = [
     # Space commits; a backspace reopens the words and takes off the space; another removes "cat".
     ("reopen", "the cat _ < <", "The"),
     ("plain", "she sat down", "She sat down"),
+    # Needs "dog" and "house" on the blocked list; run with --blocklist after setting it.
+    ("blocked word", "the dog ran to the house now", None, {"never": ["dog", "house"], "blocklist": True}),
     # The 2026-12-21 review.
     ("learn open words", "we should go home _ then", "We should go home then",
      {"log": ["learn [We, should] after null", "learn [go, home] after should"]}),
@@ -85,11 +94,42 @@ CASES = [
      {"maxchoice": 20}),
 ]
 
+# The word history strip (TapSwipeWordStrip). Three steps the same way come back to the start.
+# BEFORE: the text as it was before the first roll.
+STRIP_CASES = [
+    ("roll newest", "this is a test but u=but", None),
+    ("roll loop up", "this is a test u=test u=* u=*", "This is a test"),
+    ("roll there and back", "this is a test u=test d=*", "This is a test"),
+    ("roll older", "this is a test but d=is", None),
+    ("swipe one reading", "this is a test u=a but", "This is a test but"),
+    ("roll older then type", "this is a test u=is u=* u=* but", "This is a test but"),
+    ("roll keeps punctuation", "this is good , yes u=good u=* u=*", "This is good, yes"),
+    ("roll peck", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 u=$", "I like chorizo",
+     {}),
+    ("roll peck then type", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 u=$ today", "I like chorizo today",
+     {"striplog": ["learn [chorizo] instead of [or, I"]}),
+    ("roll peck and back", "i like +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 u=$ d=*", "BEFORE"),
+    # The search reads the swipe and the first taps as one word ("speech").
+    ("roll peck after mixed", "we should get some +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 u=$ now",
+     "We should get some chorizo now"),
+    ("roll loose taps", "+b u=b", "B"),
+    ("roll part peck", "plan +b@350 u=$", "Plan b"),
+    ("roll learns once", "we like that u=that u=* u=* then", "We like that then", {"nostriplog": ["instead of"]}),
+    ("roll learns choice", "we like that u=that then", None, {"striplog": ["instead of [that]"]}),
+    ("roll forgets", "we like that u=that then", None, {"forgets": ["that"]}),
+    ("roll incognito", "we like that u=that then", None, {"forgets": [], "nolearn": True}),
+    ("no reopen after roll", "we like that u=that u=* u=* <", "We like"),
+    ("tap then type", "this is test t=is not", "This is not test"),
+    ("tap then back", "this is test t=is t=test now", "This is test now"),
+    ("tap then delete", "this is test t=is <", "This i test"),
+    ("tap then roll", "this is a test t=is u=test u=* u=* not", "This is not a test"),
+]
+
 PKG = "org.futo.inputmethod.latin.unstable"
 
 
 def main():
-    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    only = next((a for a in sys.argv[1:] if not a.startswith("--")), "")
     dev = Device()
     run_id = f"spaceless-cases-{time.strftime('%H%M%S')}"
     sess = Session(dev, run_id, finger.FingerParams())
@@ -121,10 +161,31 @@ def main():
 
     failed = 0
     incognito = False
-    for case in CASES:
+    strip = "--strip" in sys.argv
+
+    def chip(word):
+        """The strip's readings of the word (above, below) and where it is."""
+        lines = dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip", check=False).splitlines()
+        shown = [x for x in lines if ": strip " in x][-1].split(": strip ")[1].split(" loose ")[0]
+        above = below = None
+        for part in shown.split(" | "):
+            m = part.strip().split("/")
+            if len(m) == 3 and m[1].lstrip("+").strip(".,") == word:
+                above, below = m[0], m[2]
+        at = [x.split(": at ")[1].split() for x in lines if ": at " in x]
+        at = [a[1:] for a in sorted({a[0]: a for a in at}.values(), key=lambda a: int(a[0]))
+              if a[1].strip(".,") == word.replace(" ", "_")]
+        if not at:
+            raise RuntimeError(f"{word!r} is not on the strip: {shown}")
+        return above, below, at[-1][1], at[-1][2]
+
+    for case in STRIP_CASES if strip else CASES:
         name, steps, want = case[:3]
         checks = case[3] if len(case) > 3 else {}
         if only and not any(o in name for o in only.split(",")):
+            continue
+        if checks.get("blocklist") and "--blocklist" not in sys.argv:
+            print(f"skip {name}: block \"dog\" and \"house\" in the settings, then run with --blocklist")
             continue
         if checks.get("nolearn", False) != incognito:
             incognito = not incognito
@@ -135,8 +196,40 @@ def main():
         dev.adb("logcat", "-c", check=False)
         seen = len(dev.recording(run_id))
         strokes, t = [], 0.0
+        rolled, wrong, first = "", [], None
         for w in steps.split():
-            if w in ("<", "<h", "_", "!left", "!right", "^^", "^") or w.startswith(("*", "!=")):
+            if w[:2] in ("u=", "d=", "t="):
+                play(strokes, 2.5)
+                strokes, t = [], 0.0
+                word = rolled if w[2:] == "*" else w[2:]
+                try:
+                    if word == "$":
+                        word = replay.final_text(dev.recording(run_id)).split()[-1]
+                    above, below, x, y = chip(word)
+                except RuntimeError as e:
+                    wrong.append(str(e))
+                    break
+                if w[0] == "t":
+                    dev.sh(f"input tap {x} {y}")
+                    time.sleep(1)
+                    continue
+                before = replay.final_text(dev.recording(run_id))
+                first = first or before
+                dev.sh(f"input swipe {x} {y} {x} {int(y) + (-50 if w[0] == 'u' else 50)} 120")
+                time.sleep(1.2)
+                rolled = (below if w[0] == "u" else above or below) or word
+                if rolled == word and word not in ("a", "b"):
+                    wrong.append(f"{word!r} shows no other reading")
+                # A Peck reading replaces more than its own word: the case gives the text.
+                after = replay.final_text(dev.recording(run_id))
+                if len(rolled.split()) == 1 and "chorizo" not in (rolled, word) and "b" not in (rolled, word):
+                    i = before.rfind(word) if before.count(word) == 1 else [m.start() for m in re.finditer(rf"\b{re.escape(word)}\b", before)][-1]
+                    want_now = before[:i] + rolled + before[i + len(word):]
+                    if after != want_now:
+                        wrong.append(f"{w}: {after!r}, want {want_now!r}")
+                rolled = rolled.split()[-1]
+                continue
+            if w in ("<", "<h", "_", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=")):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
             if w == "<":
@@ -153,6 +246,11 @@ def main():
                 at = [c.lower() for c in choices()].index(w[2:].lower())
                 dev.sh(f"input tap {(540, 256, 824)[at]} 1575")
                 time.sleep(1.5)
+                continue
+            if w == ",":
+                c, sp = L.key_for("c"), L.key_for(" ")
+                play([finger.Stroke("swipe", "", [(i * 15, c.cx + (sp.cx - c.cx) * i / 10, c.cy + (sp.cy - c.cy) * i / 10)
+                                                  for i in range(11)])], 1.5)
                 continue
             if w == "_":
                 play([finger.space_tap(rng, L, p, 0)], 1.5)
@@ -190,14 +288,19 @@ def main():
         play(strokes, 3)
         rec = dev.recording(run_id)
         got = replay.final_text(rec).strip()
+        want = first if want == "BEFORE" else want
         ok = want is None or got == want
         out = log()
-        problems = [f"no log {x!r}" for x in checks.get("log", []) if x not in out]
+        slog = dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip", check=False)
+        problems = wrong + [f"no log {x!r}" for x in checks.get("striplog", []) if x not in slog]
+        problems += [f"log {x!r}" for x in checks.get("nostriplog", []) if x in slog]
+        problems += [f"no log {x!r}" for x in checks.get("log", []) if x not in out]
         problems += [f"log {x!r}" for x in checks.get("nolog", []) if x in out]
         if "forgets" in checks:
             gave = [e.get("detail") for e in rec[seen:] if "forget_use" in str(e)]
             if gave != checks["forgets"]:
                 problems.append(f"gave back {gave}, want {checks['forgets']}")
+        problems += [f"typed {x!r}" for x in checks.get("never", []) if x in got.lower().split()]
         if "maxchoice" in checks and max(map(len, choices()), default=0) > checks["maxchoice"]:
             problems.append(f"choices {choices()}")
         if "maxlen" in checks and len(got) > checks["maxlen"]:

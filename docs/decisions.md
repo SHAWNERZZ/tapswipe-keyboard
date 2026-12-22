@@ -1096,3 +1096,27 @@ only when the reading had a word. Now such taps are offered as typed, in the mid
 
 - Rejected: showing the letters in the text as well. A brushed key would then stay in the text at
   the next space or punctuation. Open question for the user: a space still drops unpicked letters.
+
+## 2026-12-22. Word history strip: the text is the history
+
+The strip (docs/strip/DESIGN.md) shows the words of the field's own text around the cursor. The keyboard
+remembers only the other readings, by position, and moves them when the text changes.
+
+- Rejected: a separate list of the words typed. Peck words, punctuation, backspace, hand edits and
+  apps that clear or change the field would each have to keep that list right, and any miss would make a
+  swipe change the wrong place.
+- Rolling a word first commits all the open words. Rejected: keeping the words after it open. The search
+  reads the open words together, so a chosen word would have to be pinned inside it.
+- What a roll teaches waits for the next key press, so a word rolled past is never learned.
+- The strip has one Peck reading, every tap back to the last swipe, also when the search gave some
+  of those taps to the swiped word ("some" and "ch" read as "speech", before "orizo").
+- Only while spaceless typing works in the field. Password fields, addresses, and other languages
+  keep FUTO's strip and height.
+
+## 2026-12-22. Spaceless typing obeys blocked words
+
+`TapSwipeStreamScorer.words` drops words on the user's blocked list, in any capitals, and words that the
+offensive-words and slur settings block. Before, it typed them. Peck still types any word as tapped.
+
+- Rejected: filtering the decoder's raw list. A blocked word may be the stem of an allowed one (the
+  s rule adds "cats" to "cat").

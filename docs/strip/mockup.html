@@ -37,7 +37,7 @@ const MORE=[['we','me','are','were'],['should','sold','shield','shouldn'],['meet
 let H,more,votes={},never=new Set,seen=0,cur,undo;
 const mk=(a,o={})=>({r:a.slice(0,3),spare:a.slice(3),i:0,...o}),at=(h,k)=>{const n=h.r.length;return k&&n<2||k==2&&n<3?'':h.r[(h.i+k)%n]};
 const plain=w=>w.replace(X,'');
-function reset(){H=START.map(a=>mk(a));more=0;votes={};never=new Set;cur=H.length-1;seen=H.length;$('#menu').hidden=true;draw()}
+function reset(){H=START.map(a=>mk(a));more=0;votes={};cleared.clear();never=new Set;cur=H.length-1;seen=H.length;$('#menu').hidden=true;draw()}
 const pecked=h=>h.lead&&at(h,0).startsWith(X);
 function shownAlt(h,k){const w=at(h,k);return w&&pecked(h)?[...h.lead.map(x=>at(x,0)),w].join(' '):w}
 function draw(){const f=$('#field');f.innerHTML='';H.forEach((h,i)=>{f.append((i?' ':'')+plain(at(h,0)));if(i==cur){const c=document.createElement('b');c.className='cur';f.append(c)}});
@@ -53,14 +53,14 @@ function drag(d,i){let y0,t,held;d.onpointerdown=e=>{y0=e.clientY;held=false;d.s
  d.onpointerup=d.onpointercancel=e=>{clearTimeout(t);const y=e.clientY-y0;y0=null;d.style.transition='';d.style.transform='';if(held||e.type!='pointerup')return;
   if(Math.abs(y)>14)roll(i,y<0);else if(Math.abs(y)<7){cur=i;draw()}}}
 // Strength 0 to 100. 50 is the dictionary's own rating; use adds up to 30; each vote is 5.
-const uses=w=>(w.length*7)%31+1,useAdd=w=>Math.round(30*Math.log(Math.min(uses(w),20)+1)/Math.log(21));
+const cleared=new Set,uses=w=>cleared.has(w)?0:(w.length*7)%31+1,useAdd=w=>Math.round(30*Math.log(Math.min(uses(w),20)+1)/Math.log(21));
 function menu(i){const h=H[i],w=plain(at(h,0)),m=$('#menu'),v=votes[w]||0,u=useAdd(w),S=Math.max(0,Math.min(100,50+u+v*5));m.hidden=false;
  m.innerHTML=`<h2></h2><div class="str"><span>Strength</span><b>${S}</b></div><div class="bar"><i style="width:${S}%"></i><u></u></div>
  <small>Typed ${uses(w)} times: +${u}. Your changes: ${v>0?'+':''}${v*5}.</small>
- <div class="acts"><button data-a="less">− Less</button><button data-a="more">+ More</button></div>
+ <div class="acts"><button data-a="less">− Less</button><button data-a="more">+ More</button>${v||uses(w)?`<button data-a="reset">${v?"Reset changes":"Reset history"}</button>`:""}</div>
  <div class="acts"><button data-a="how">Show me how</button><button data-a="never" class="bad">Never suggest</button></div><button class="x" data-a="close" aria-label="Close">✕</button>`;
  m.querySelector('h2').textContent=w;m.onclick=e=>{const a=e.target.dataset.a;if(!a)return;
-  if(a=='more'&&S<100)votes[w]=v+1;if(a=='less'&&S>0)votes[w]=v-1;if(a=='more'||a=='less')return menu(i);
+  if(a=='more'&&S<100)votes[w]=v+1;if(a=='less'&&S>0)votes[w]=v-1;if(a=='reset'){if(v)delete votes[w];else cleared.add(w)}if(a!='how'&&a!='never'&&a!='close')return menu(i);
   m.hidden=true;if(a=='how')how_(w);if(a=='never')ban(i)}}
 function ban(i){const h=H[i],w=at(h,0),before={r:[...h.r],spare:[...h.spare],i:h.i};
  if(h.r.length>1&&!pecked(h)){h.r.splice(h.i,1);if(h.spare.length)h.r.splice(h.r.length,0,h.spare.shift());h.i=0;const pk=h.r.findIndex(x=>x.startsWith(X));if(pk==0)h.r.push(h.r.shift())}

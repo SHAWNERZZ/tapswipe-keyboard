@@ -1686,6 +1686,59 @@ public final class InputLogic {
         spacelessUpdateShift();
     }
 
+    /** The word history strip: the text around the cursor, and where the cursor is (-1: unknown). */
+    @androidx.annotation.Nullable
+    public CharSequence spacelessTextBefore(final int n) { return mConnection.getTextBeforeCursor(n, 0); }
+    @androidx.annotation.Nullable
+    public CharSequence spacelessTextAfter(final int n) { return mConnection.getTextAfterCursor(n, 0); }
+    public int spacelessCursor() { return mConnection.getExpectedSelectionStart(); }
+
+    /**
+     * The word history strip replaces [old], at [start] until [end] in the field, with [text]. The
+     * cursor, now at [cursor], keeps its place in the text. False, with the text unchanged, when the
+     * field does not read [old] there. No open spaceless words.
+     */
+    public boolean spacelessReplace(final int start, final int end, final String old, final String text,
+            final int cursor) {
+        if (mConnection.hasSelection()) return false;
+        if (mWordComposer.isComposingWord()) {
+            commitTyped(Settings.getInstance().getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
+        }
+        final int by = text.length() - old.length();
+        final int back = cursor >= end ? cursor + by : cursor <= start ? cursor : start + text.length();
+        boolean ok = true;
+        mConnection.beginBatchEdit();
+        mConnection.finishComposingText();
+        if (cursor != end) ok = mConnection.setSelection(end, end);
+        final CharSequence before = ok ? mConnection.getTextBeforeCursor(old.length(), 0) : null;
+        ok = before != null && old.contentEquals(before);
+        if (ok) {
+            mConnection.deleteTextBeforeCursor(old.length());
+            mConnection.commitText(text, 1);
+            mConnection.send();
+            if (back != start + text.length()) mConnection.setSelection(back, back);
+        } else if (cursor != end) {
+            mConnection.setSelection(cursor, cursor);
+        }
+        mConnection.endBatchEdit();
+        mConnection.send();
+        return ok;
+    }
+
+    /** The word history strip took [word], after [prev], out of the text: it gives its use back. */
+    public void spacelessForget(final String word, @androidx.annotation.Nullable final String prev) {
+        final SettingsValues sv = Settings.getInstance().getCurrent();
+        // Not learned here, so there is no use to give back (see performAdditionToUserHistoryDictionary).
+        if (!sv.mAutoCorrectionEnabledPerTextFieldSettings || !sv.isPersonalizationEnabled()
+                || sv.mInputAttributes.mNoLearning) return;
+        for (int i = mFreshWords.size() - 1; i >= 0; i--) {
+            if (mFreshWords.get(i)[0].equals(word)) { mFreshWords.remove(i); break; }
+        }
+        mDictionaryFacilitator.forgetOneUse(prev, word);
+        org.futo.inputmethod.latin.tapswipe.TapSwipeLearner.onWordForgotten(word);
+        org.futo.inputmethod.latin.tapswipe.TypingTestEvents.backspaceTier("forget_use", word);
+    }
+
     /** Spaceless typing types plain text (the comma gesture). */
     public void spacelessCommitText(final CharSequence text, final boolean phantomSpace) {
         mConnection.beginBatchEdit();

@@ -1,6 +1,6 @@
 # Word history strip
 
-Status: draft, 2026-12-21. Waiting for the user to confirm. Try `mockup.html` in a browser.
+Status: confirmed by the user 2026-12-21. Building in the order below. Try `mockup.html` in a browser.
 
 A setting replaces FUTO's suggestion strip with a history of the words you typed. The idea comes from
 Nintype. The look, the menu and the scoring are our own.
@@ -23,8 +23,8 @@ Nintype. The look, the menu and the scoring are our own.
   the text, the middle one goes up, and the top one goes round to the bottom. Swipe down: the
   opposite. Three swipes one way come back to the start. With two readings it goes back and forth.
 - The strip follows the finger. Every word in it can roll while its text is unchanged. The keyboard checks
-  the text first. A word edited by hand leaves the strip, and so do the words before it.
-- An open word that you roll is final, and so are the words before it. Later strokes cannot change it.
+  the text first. A word edited by hand stays in the strip without its other readings.
+- Rolling any word makes all the open words final. Later strokes cannot change what you chose.
 - Learning follows the roll, once you go on typing: only the reading you leave in place is learned.
 
 ## The Peck reading, and joined words
@@ -48,6 +48,9 @@ in the text and in the strip; backspace works on that word. A tap on the newest 
 - **Strength**, 0 to 100, with a bar. 50 is the dictionary's own rating. Typing the word often adds up to
   30. A line says where the number comes from: "Typed 23 times: +30. Your changes: -5."
 - **Less** and **More** change it by 5 a press; holding the button keeps going. No fixed levels.
+- **Reset** is there only when there is something to reset. The first press clears your changes
+  ("Reset changes"). When there are none, it reads "Reset history": it clears how often you typed the
+  word and its pairs, and Strength goes back to 50. Undo shows for a few seconds after each.
 - **Show me how** plays the word on the keys, one color per thumb.
 - **Never suggest** is its own button. It takes the word out of the text and puts the next best reading
   in its place; a fourth reading fills the gap. Undo shows for a few seconds. A word with no other
@@ -65,8 +68,9 @@ key in a row play as a swipe and a tap. The tutorial uses the same player.
 
 ## How it fits the code
 
-- **History:** a list kept by `TapSwipeSpaceless` and `InputLogic`: text, other readings, position. The
-  scorer already has the next best words when a word becomes final (`lastWordsFor`), so no extra decode.
+- **History:** `TapSwipeWordHistory`. The strip shows the words of the field's own text, 300 characters on
+  each side of the cursor. The class only remembers readings, by position. `TapSwipeWordStrip` connects
+  it to the keyboard; `uix/WordStrip.kt` draws it.
 - **Changing a word in the text:** mark the word, replace it, put the cursor back. Risk: some apps handle this
   badly. Test in several; where it fails, the word does not roll.
 - **Strength:** votes are one more term in `TapSwipePersonal.wordBonus`, which every decode path uses.
@@ -74,14 +78,14 @@ key in a row play as a swipe and a tap. The tutorial uses the same player.
   are often under 1 point and clear ones over 5, so one press settles near ties and several change a
   habit. Check the step in the lab. Kept in their own file, so clearing the history keeps them.
 - **Readings:** four per word, not three, so Never has one to move in.
-- **Never:** FUTO's `SuggestionBlacklist`. The spaceless scorer does not check it today, nor
-  FUTO's setting that blocks offensive words. It must check both. Fix this before v0.10.0 either way.
+- **Never:** FUTO's `SuggestionBlacklist`. The spaceless scorer checks it since 2026-12-22,
+  and FUTO's settings that block offensive words.
 - **Strip:** a new composable beside `SuggestionItems` in `ActionBar.kt`. The height is used in the
   keyboard's size sums (`UixManager`, `KeyboardSizingCalculator`), which must read the setting.
 
 ## Order of work
 
-1. The strip, its setting, the history, the roller, and tap to move the cursor.
+1. The strip, its setting, the history, the roller, and tap to move the cursor. **Built 2026-12-22.**
 2. One Peck reading. Remove the short choice and the **Pin Peck mode** setting (backup first). A button
    already pinned stays.
 3. The word menu, Strength and Never.

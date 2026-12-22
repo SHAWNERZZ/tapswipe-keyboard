@@ -33,6 +33,11 @@ All of it runs on your phone.
 - The last two words joined, when they also read as one ("any more" / "anymore").
 - Your taps exactly as typed, marked with a crosshair. Picking them teaches the word.
 
+**Word history strip** (off by default: **Settings → TapSwipe → Word history strip**)
+- A taller strip with the words you typed, and other readings above and below each one.
+- Swipe a word up or down to change it, also a word further back.
+- Tap a word to put the cursor there.
+
 **Backspace**
 - Takes back the last stroke while words are open.
 - Takes off just a final s ("yours" to "your").

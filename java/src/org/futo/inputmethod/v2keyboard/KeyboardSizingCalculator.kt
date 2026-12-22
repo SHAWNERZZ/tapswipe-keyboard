@@ -592,14 +592,14 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
     }
 
     fun calculateSuggestionBarHeightDp(): Float {
-        return 40.0f
+        return org.futo.inputmethod.latin.uix.stripHeight().value
     }
 
     fun calculateTotalActionBarHeightPx(): Int =
         when {
             uixManager.actionsExpanded
                     && (uixManager.currWindowActionWindow.value == null)
-                    && (context.getSetting(OldStyleActionsBar) == false) -> dp(2 * calculateSuggestionBarHeightDp())
+                    && (context.getSetting(OldStyleActionsBar) == false) -> dp(40.0f + calculateSuggestionBarHeightDp())
             else -> dp(calculateSuggestionBarHeightDp())
         }
 }

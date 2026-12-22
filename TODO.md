@@ -7,9 +7,10 @@ drop a task. Date each Done entry.
 
 Asked 2026-12-21, in this order:
 
-1. **Suggestion strip revamp: a word history.** Defined by the user 2026-12-21. Design and mockup:
-   `docs/strip/`. Next: the user confirms it (second draft 2026-12-21:
-   roller, tap for the cursor, Strength with buttons), then build in its order of work. Inspired by Nintype, not a copy.
+1. **Suggestion strip revamp: a word history.** Confirmed by the user 2026-12-21. Design, mockup and
+   order of work: `docs/strip/`. Step 1 (strip, roller, tap) is built, off by default: **Word history
+   strip** in the TapSwipe settings. Next: the user tries it, then step 2 (one Peck choice) and step 3
+   (the word menu, with Strength, Reset and Never).
    - A setting replaces the FUTO strip with the new one. The strip is taller.
    - It shows the words typed. The newest is at the far right; committed words move left.
    - Each word is a roller of up to three readings; swipes turn it and loop.
@@ -30,9 +31,6 @@ Asked 2026-12-21, in this order:
      it applies, and offer an undo.
    - Needs from the user: the list of recommended settings. The settings export can give a first
      draft; it is private, so copy only setting names and values the user approves.
-
-Before v0.10.0: spaceless typing ignores the blocked-words list and the offensive-words setting (found
-in the code 2026-12-21, not tested yet). Test, then make the scorer check both.
 
 Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
 are dropped as stray taps. Decide with the strip design.
@@ -129,6 +127,10 @@ Smaller and housekeeping:
   `simlib/emulator.py`. A newer emulator build may fix it.
 
 ## Done
+
+- 2026-12-22: Word history strip, step 1: setting, history, roller, tap to move the cursor. 22 emulator
+  cases (`spaceless_cases.py --strip`), 11 unit tests.
+- 2026-12-22: Spaceless typing obeys the blocked-words list and the offensive-words settings.
 
 - 2026-12-21: Release notes for v0.10.0 cut to a short changelog; bugs v0.9.0 never had removed.
 

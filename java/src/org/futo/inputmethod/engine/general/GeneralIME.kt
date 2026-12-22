@@ -316,6 +316,9 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
             composingSpanStart, composingSpanEnd,
             Settings.getInstance().current
         )
+        // Here, not in LatinIME: IMEManager passes the report on 20 ms late, and until then the input
+        // logic's text belongs to the old cursor.
+        org.futo.inputmethod.latin.tapswipe.TapSwipeWordStrip.changed()
     }
 
     override fun isGestureHandlingAvailable(): Boolean =

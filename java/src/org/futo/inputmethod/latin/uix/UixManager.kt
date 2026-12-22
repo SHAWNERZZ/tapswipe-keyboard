@@ -238,7 +238,7 @@ fun BoxScope.KeyboardBackground(
 
                 val fixedWidth = computedSize?.width?.toFloat() ?: size.width
                 val fixedHeight = when {
-                    (computedSize != null) -> computedSize.height + ActionBarHeight.toPx() + navbarHeight.toPx()
+                    (computedSize != null) -> computedSize.height + stripHeight().toPx() + navbarHeight.toPx()
                     else -> size.height
                 }
 
@@ -747,7 +747,9 @@ class UixManager(private val latinIME: LatinIME) {
                     },
                     onQuickClipDismiss = { quickClipState.value = null },
                     needToUseExpandableSuggestionUi = needToUseExpandableSuggestionUi,
-                    loading = latinIME.imeManager.isImeLoading()
+                    loading = latinIME.imeManager.isImeLoading(),
+                    wordStrip = if (needToUseExpandableSuggestionUi) null
+                        else org.futo.inputmethod.latin.tapswipe.TapSwipeWordStrip.state.value
                 )
             }
         }
@@ -845,7 +847,7 @@ class UixManager(private val latinIME: LatinIME) {
                             currWindowActionWindow.value?.fixedWindowHeight ?: ((latinIME
                                 .getInputViewHeight()
                                 .toFloat() / heightDiv.toFloat()).toDp() +
-                                    if (actionsExpanded) ActionBarHeight else 0.dp)
+                                    (if (actionsExpanded) ActionBarHeight else 0.dp) + stripHeight() - ActionBarHeight)
                         })
                         .safeKeyboardPadding()
                 ) {

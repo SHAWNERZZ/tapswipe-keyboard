@@ -211,7 +211,9 @@ object TapSwipeSpaceless {
 
     /** Worker: the last committed stretch, kept so a backspace right after can reopen it. */
     private class Saved(val scorer: TapSwipeStreamScorer, val frozen: List<String>, val emitted: Int,
-                        val latest: String, val words: List<String>, val start: Boolean, val groups: Int)
+                        val latest: String, val words: List<String>, val start: Boolean, val groups: Int,
+                        val frozenReadings: List<List<TapSwipeWordHistory.Option>>,
+                        val readings: List<List<TapSwipeWordHistory.Option>>)
     private var saved: Saved? = null
 
     /** Main: what a backspace right after a commit restores. */
@@ -229,13 +231,86 @@ object TapSwipeSpaceless {
      * A reopen ends without being used: the user moved on, so the words stand and are learned now.
      * Learning waits until then: a misread the user fixes with a reopen is never learned.
      */
-    private fun dropReopen() {
+    /** [notEvidence]: words whose strokes teach nothing about the keys: the user swapped them away. */
+    internal fun dropReopen(notEvidence: List<String> = emptyList()) {
         val r = reopen ?: return
         reopen = null
         if (r.learnText.isEmpty()) return
         learnPrev = r.learnCtx
         learn(r.learnText)
-        learnKeyPositions(r.learnKeys)
+        learnKeyPositions(r.learnKeys.filter { k -> notEvidence.none { it.equals(k.word, ignoreCase = true) } })
+    }
+
+    // ---- The word history strip (TapSwipeWordStrip) ----
+
+    internal val isStretchOpen: Boolean get() = stretchOpen
+
+    /** The strip changes a word or moves the cursor: the open words are final. */
+    internal fun commitForStrip() {
+        if (stretchOpen) commitStretch()
+    }
+
+    internal fun inBatch(change: () -> Boolean): Boolean {
+        val ic = ime()?.currentInputConnection ?: return change()
+        ic.beginBatchEdit()
+        return try { change() } finally { ic.endBatchEdit() }
+    }
+
+    /** Moves the cursor as a tap in the text does; the field reports it back like one. */
+    internal fun moveCursor(to: Int) {
+        ime()?.currentInputConnection?.setSelection(to, to)
+    }
+
+    /**
+     * Worker thread: the readings of the stretch's words for the strip, the final ones and those of
+     * the last reading, oldest first. Empty while the strip is off.
+     */
+    private val frozenReadings = ArrayList<List<TapSwipeWordHistory.Option>>()
+    private var latestReadings: List<List<TapSwipeWordHistory.Option>> = emptyList()
+
+    private fun capitalI(w: String) = if (w == "i" || w.startsWith("i'")) "I" + w.substring(1) else w
+
+    /**
+     * Worker thread: up to three readings of each word of [best], the word as it stands first. The
+     * last word also gets the Peck reading of its [taps] last taps ([typed]) and the [join] reading,
+     * which may replace several words. Call before the freeze renumbers the groups.
+     */
+    private fun stripReadings(sc: TapSwipeStreamScorer, best: TapSwipeStreamSearch.Reading, words: List<String>,
+                              peck: Peck?, join: String?): List<List<TapSwipeWordHistory.Option>> {
+        val real = words.indices.filter { words[it].isNotEmpty() }
+        // The first word of a sentence has a capital, in every reading.
+        fun cap(w: String, i: Int) = capitalI(w).let {
+            if (capitalize && frozen.isEmpty() && i == real.first()) it.replaceFirstChar { c -> c.uppercaseChar() } else it }
+        val before = lmContext(contextWords + frozen).takeLast(3)
+        return real.map { i ->
+            val sp = best.spans[i]
+            val ctx = (before + lmContext(real.filter { it < i }.map { words[it] })).takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
+            val out = arrayListOf(TapSwipeWordHistory.Option(cap(words[i], i)))
+            if (i == real.last()) {
+                if (peck != null) {
+                    // The words the taps reach into. Strokes of the first of them before the taps are
+                    // read again on their own: "plans" is "plan" and a tapped "b".
+                    val head = sc.groupCount - peck.taps
+                    val hit = real.filter { best.spans[it][1] > head }.ifEmpty { listOf(i) }
+                    val f = hit.first()
+                    val from = best.spans[f][0]
+                    val rest = when {
+                        best.spans[f][1] <= head -> words[f]
+                        from < head -> sc.words(from, head, (before + lmContext(real.filter { it < f }.map { words[it] }))
+                            .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)).firstOrNull()?.first?.let { withCaps(it, sc.groupCaps(from)) }
+                        else -> null
+                    }
+                    out.add(TapSwipeWordHistory.Option(cap(if (rest == null) peck.word else "$rest ${peck.word}", f), true, hit.size))
+                }
+                if (join != null && real.size > 1) out.add(TapSwipeWordHistory.Option(cap(join, real[real.size - 2]), covers = 2))
+            }
+            for ((w, _) in sc.words(sp[0], sp[1], ctx)) {
+                if (out.size >= 3) break
+                val o = cap(withCaps(w, sc.groupCaps(sp[0])), i)
+                if (out.none { it.text.equals(o, ignoreCase = true) }) out.add(TapSwipeWordHistory.Option(o))
+            }
+            out
+        }
     }
 
     /** Key positions are learned on this stretch's words (TapSwipeLearner); read once per stretch. */
@@ -298,6 +373,7 @@ object TapSwipeSpaceless {
         showWpm = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeWpmSetting) } catch (e: Exception) { false }
         wordWindow = try { DataStoreHelper.getSetting(org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting) } catch (e: Exception) { 2 }
         editing = false
+        TapSwipeWordStrip.onStartInputView(enabled, restarting)
     }
 
     @JvmStatic
@@ -307,6 +383,7 @@ object TapSwipeSpaceless {
         reopenable = true
         dropReopen()
         resetStretch()
+        TapSwipeWordStrip.onFinishInputView()
     }
 
     /**
@@ -319,6 +396,7 @@ object TapSwipeSpaceless {
     fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
                           candidatesStart: Int, candidatesEnd: Int) {
         if (!enabled) return
+        if (logText) Log.d(TAG, "cursor $oldSelStart to $newSelStart")
         if (stretchOpen && shown.isNotEmpty()) {
             val il = org.futo.inputmethod.latin.inputlogic.InputLogic.latest()
             val ours = if (il != null) il.spacelessIsOwnUpdate(oldSelStart, newSelStart, oldSelEnd, newSelEnd,
@@ -386,6 +464,7 @@ object TapSwipeSpaceless {
         viewRef = WeakReference(view)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                TapSwipeWordStrip.finishRolls()
                 val key = keyAt(view, keyboard, e.x, e.y)
                 val code = key?.code ?: 0
                 // The Peck key asks for the traditional peck mode for one word: letters go to the
@@ -675,6 +754,8 @@ object TapSwipeSpaceless {
             waiting.clear()
             newScorer()
             frozen.clear()
+            frozenReadings.clear()
+            latestReadings = emptyList()
             shownKeys = emptySet()
             emitted = 0
             pendingCommit.set("")
@@ -766,6 +847,13 @@ object TapSwipeSpaceless {
             fun typedTaps(k: Int): String = (sc.groupCount - k until sc.groupCount).map { g ->
                 sc.tapLetter(g).let { if (sc.groupCaps(g) != 0) it.uppercaseChar() else it }
             }.joinToString("")
+            // The strip's Peck reading: every tap back to the last swipe, also those the search gave to
+            // a swiped word ("some" and a tapped "ch" read as "speech", before "orizo").
+            val run = sc.openTapRun()
+            val fullPeck = if (li >= 0 && sc.tapRun() in 1..PECK_RUN_MAX) typedTaps(run)
+                .takeIf { t -> t.any { it.isLetter() } &&
+                    !(t.equals(words[li], ignoreCase = true) && best.spans[li][0] >= sc.groupCount - run) }
+                ?.let { Peck(it, run, false) } else null
             val choices = if (li >= 0) {
                 val ctx = (lmContext(contextWords + frozen).takeLast(3) + lmContext(words.take(li).filter { it.isNotEmpty() }))
                     .takeLast(TapSwipeStreamSearch.CONTEXT_WORDS)
@@ -838,6 +926,8 @@ object TapSwipeSpaceless {
                 pecks = if (typed.any { it.isLetter() }) listOf(Peck(typed, k, true)) else emptyList()
                 pecks.map { it.word }
             }
+            val readings = if (TapSwipeWordStrip.active) stripReadings(sc, best, words, fullPeck, joinChoice) else emptyList()
+            val looseTaps = if (li < 0) pecks.firstOrNull()?.word else null
             // Read before the freeze renumbers the groups and clears the scorer's last reads.
             val openKeys = if (learnKeys) best.words.indices.filter { best.spans[it][0] >= dropAt }
                 .mapNotNull { keyEvidence(sc, best, it) } else emptyList()
@@ -849,6 +939,7 @@ object TapSwipeSpaceless {
                 val keep = freezeN
                 val lastFrozen = real[keep - 1]
                 frozen.addAll(real.take(keep).map { words[it] })
+                frozenReadings.addAll(readings.take(keep))
                 // Their strokes leave the scorer now: the key-position evidence is taken first.
                 if (learnKeys) for (k in real.take(keep)) keyEvidence(sc, best, k)?.let { frozenKeys.add(it) }
                 sc.dropLeadingGroups(best.spans[lastFrozen][1])
@@ -864,6 +955,7 @@ object TapSwipeSpaceless {
             }
             latest = format(words, frozen.isEmpty()).let { if (it.isNotEmpty()) it + suffix else it }
             latestWords = words
+            latestReadings = frozenReadings + readings.drop(freezeN)
             latestKeys = openKeys
             latestStart = frozen.isEmpty()
             latestGroups = sc.groupCount
@@ -876,7 +968,8 @@ object TapSwipeSpaceless {
             if (logText) Log.d(TAG, "choices $shownChoices pecks=$peckMask spans " +
                 best.words.indices.joinToString { "'${best.words[it]}'${best.spans[it].toList()}" } +
                 " taps " + (0 until sc.groupCount).joinToString("") { if (sc.isTapGroup(it)) sc.tapLetter(it).toString() else "~" })
-            main.post { applyReading(gen, text, shownChoices, peckMask, strip) }
+            val all = latestReadings
+            main.post { applyReading(gen, text, shownChoices, peckMask, strip, all, looseTaps) }
         } catch (t: Throwable) {
             Log.e(TAG, "decode failed", t)
         }
@@ -931,7 +1024,8 @@ object TapSwipeSpaceless {
     }
 
     /** Main thread: commits words that froze, then shows the open words if the reading is current. */
-    private fun applyReading(gen: Int, open: String, choices: List<String>, peckMask: Int, strip: Boolean) {
+    private fun applyReading(gen: Int, open: String, choices: List<String>, peckMask: Int, strip: Boolean,
+                             readings: List<List<TapSwipeWordHistory.Option>>, looseTaps: String?) {
         if (!stretchOpen) return
         // An older reading (a group was added or removed since) sets nothing: its strip flag and
         // choices are for strokes that changed.
@@ -955,6 +1049,7 @@ object TapSwipeSpaceless {
             remember(open)
             countWpm(committedChars + open.length)
         } else if (gen == generation) show(open)
+        if (gen == generation) TapSwipeWordStrip.attach(readings, looseTaps)
     }
 
     private fun remember(open: String) {
@@ -993,6 +1088,7 @@ object TapSwipeSpaceless {
         var open = ""
         var fresh = ""
         var openKeys: List<TapSwipeLearner.SpacelessWord> = emptyList()
+        var readings: List<List<TapSwipeWordHistory.Option>> = emptyList()
         // Whoever claims first owns the pending words: the worker task, or the main thread after a
         // timeout. A task that loses does nothing, so a late one cannot take words or set [saved].
         val claim = AtomicBoolean(false)
@@ -1001,8 +1097,10 @@ object TapSwipeSpaceless {
             if (sc != null && latestGroups != sc.groupCount) decode(-1, kb)
             if (!claim.compareAndSet(false, true)) return@submit null
             saved = if (sc != null && latest.isNotEmpty())
-                Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups) else null
+                Saved(sc, ArrayList(frozen), emitted, latest, latestWords, latestStart, latestGroups,
+                    ArrayList(frozenReadings), latestReadings) else null
             open = latest
+            readings = latestReadings
             openKeys = latestKeys
             fresh = pendingCommit.getAndSet("")
             fresh + latest
@@ -1044,6 +1142,7 @@ object TapSwipeSpaceless {
             finalWords || fresh.isNotEmpty()) else null
         resetStretch()
         reopen = keep
+        TapSwipeWordStrip.attach(readings, null)
     }
 
     /** Set false by commits that must not be reopened (a cursor move, leaving the field). */
@@ -1093,6 +1192,7 @@ object TapSwipeSpaceless {
             saved = null
             scorer = s.scorer; frozen.clear(); frozen.addAll(s.frozen); emitted = s.emitted; shownKeys = emptySet()
             latest = s.latest; latestWords = s.words; latestStart = s.start; latestGroups = s.groups
+            frozenReadings.clear(); frozenReadings.addAll(s.frozenReadings); latestReadings = s.readings
             pendingCommit.set("")
         }
         if (logText) Log.d(TAG, "reopened (gen $gen): ${r.open}")
@@ -1183,7 +1283,8 @@ object TapSwipeSpaceless {
         generation++
         committedChars = 0
         finalWords = false
-        worker.execute { frozenKeys.clear(); latestKeys = emptyList(); scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
+        TapSwipeWordStrip.clearLoose()
+        worker.execute { frozenReadings.clear(); latestReadings = emptyList(); frozenKeys.clear(); latestKeys = emptyList(); scorer = null; pecks = emptyList(); frozen.clear(); emitted = 0; pendingCommit.set(""); latest = ""; latestWords = emptyList(); latestStart = true; latestGroups = 0 }
     }
 
     private fun ime(): InputMethodService? = imeRef?.get()

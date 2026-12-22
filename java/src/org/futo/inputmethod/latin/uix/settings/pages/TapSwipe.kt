@@ -36,6 +36,7 @@ import org.futo.inputmethod.latin.TapSwipeApostropheKeySetting
 import org.futo.inputmethod.latin.TapSwipeWpmSetting
 import org.futo.inputmethod.latin.TapSwipePeckCadenceSetting
 import org.futo.inputmethod.latin.TapSwipeSpacelessSetting
+import org.futo.inputmethod.latin.TapSwipeWordStripSetting
 import org.futo.inputmethod.latin.TapSwipeSpacelessWindowSetting
 import org.futo.inputmethod.latin.uix.settings.SettingSlider
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -116,6 +117,12 @@ val TapSwipeMenu = UserSettingsMenu(
                 steps = 11
             )
         },
+        userSettingToggleDataStore(
+            title = R.string.tapswipe_settings_word_strip,
+            subtitle = R.string.tapswipe_settings_word_strip_subtitle,
+            setting = TapSwipeWordStripSetting,
+            icon = { Icon(painterResource(R.drawable.edit_text), contentDescription = null) }
+        ).copy(visibilityCheck = { tapSwipeEnabled() && useDataStoreValue(TapSwipeSpacelessSetting) }),
         UserSetting(
             name = R.string.tapswipe_settings_peck_cadence,
             subtitle = R.string.tapswipe_settings_peck_cadence_subtitle,
