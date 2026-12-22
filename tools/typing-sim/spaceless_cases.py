@@ -26,8 +26,9 @@ Each case is a list of steps:
               the reading the strip showed below (above) it
     t=word    word history strip: tap the word. In these, $ is the last word, * the word just rolled to
     h=word    hold the word on the strip: opens its menu
-    b=tag     tap a button of the menu (less, more, reset, undo, how, never, done, x); B=tag holds it 2.5 s;
+    b=tag     tap a button of the menu (less, more, reset, undo, how, never, done, x, cancel, replay); B=tag holds it 2.5 s;
               b=close taps beside the menu
+    p=ok      type the word as "Show me how" shows it; p=lift lifts too early in its first swipe
     ,         the comma gesture: a slide from c to the space bar
 
 The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
@@ -143,6 +144,10 @@ STRIP_CASES = [
     ("menu never", "this is a book now h=book b=never b=done _ this is a book", None,
      {"never": ["book"], "striplog": ["rolled book to"]}),
     ("menu how", "we should h=should b=how", "We should"),
+    # Practice in "Show me how": right closes the menu, and nothing is typed into the field.
+    ("how practice", "we eat garbage h=garbage b=how p=ok then", "We eat garbage then", {"striplog": ["practice done, 0"]}),
+    ("how mistake", "we eat garbage h=garbage b=how p=lift p=ok then", "We eat garbage then", {"striplog": ["practice done, 1"]}),
+    ("how cancel", "we eat garbage h=garbage b=how b=cancel b=x then", "We eat garbage then", {"striplog": ["how "]}),
     ("menu x", "we should h=should b=x then", "We should then"),
     ("tap then type", "this is test t=is not", "This is not test"),
     ("tap then back", "this is test t=is t=test now", "This is test now"),
@@ -239,6 +244,27 @@ def main():
                     x, y = at[-1][1:]
                 dev.sh(f"input swipe {x} {y} {x} {y} {2500 if w[0] == 'B' else 60}")
                 time.sleep(0.8)
+                continue
+            if w[:2] == "p=":
+                how = [x.split(": how ")[1].split() for x in dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip",
+                       check=False).splitlines() if ": how " in x]
+                if not how:
+                    wrong.append("no strokes shown")
+                    break
+                todo = [(k, [int(i) for i in at.split(",")]) for k, at in (x.split(":") for x in how[-1])]
+                if w == "p=lift":
+                    todo = [(k[:-1], at[:-1]) for k, at in todo if len(k) > 1][:1]
+                made = []
+                for n, (k, at) in enumerate(todo):
+                    c, pts = [L.key_for(ch) for ch in k], []
+                    for a, b, i, j in zip(c, c[1:], at, at[1:]):
+                        m = (j - i) * 10
+                        pts += [((i * 10 + q) * 25, a.cx + (b.cx - a.cx) * q / m, a.cy + (b.cy - a.cy) * q / m) for q in range(m)]
+                    pts += [(at[-1] * 250 + d, c[-1].cx, c[-1].cy) for d in (0, 60)]
+                    s = finger.Stroke("swipe" if len(k) > 1 else "tap", k, pts)
+                    s.pointer = n
+                    made.append(s)
+                play(made, 1.5)
                 continue
             if w[:2] in ("u=", "d=", "t=", "h="):
                 play(strokes, 2.5)

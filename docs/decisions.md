@@ -1179,3 +1179,13 @@ On the emulator, 15 words three times each: 45 of 45 read right, 39 before.
 
 - Rejected: charging only a second swipe. Words then broke into extra taps ("weekend", "coffee").
 - Rejected: 0.5. It also joins "breakfast" (still two left swipes), but breaks "coffee" into taps.
+
+## 2026-12-22. Show me how: practice
+
+- `TapSwipePractice` compares the fingers with the shown strokes; the keyboard does not read them. Rejected:
+  typing for real and checking the word read. A slow or paused try is read as other words, and it would
+  change the user's text and what the keyboard learns.
+- A letter may come one early, because two thumbs are never exactly in turn.
+- A mistake starts the whole word again, so a finished try is one whole right try. Rejected: only the
+  wrong stroke again.
+- The round at typing speed is gone: the user now types the word instead.

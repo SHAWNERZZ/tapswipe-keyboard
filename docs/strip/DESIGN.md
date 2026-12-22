@@ -71,7 +71,14 @@ prefers swipes, best of all two for the whole word. Both thumbs may swipe at onc
 close together ("what": w-a and h-t; "world": w-r-d and o-l). Letters far apart are taps while the other
 thumb swipes ("chorizo": tap c, swipe h-o-i-o, tap r and z on the way). Short swipes of one
 thumb nearby join into one ("garbage": a-r-a-e and g-b-g). A thumb may cross the middle a
-little ("thi" of "this", then a tap on s). A double letter takes two strokes. The keys play it slowly, then once at typing speed. The tutorial uses the same player.
+little ("thi" of "this", then a tap on s). A double letter takes two strokes. The tutorial uses the same player.
+
+1. **Watch.** The keys play the word slowly. Lines are see-through with an arrow on each part, and the way
+   back runs beside the way there. Who starts typing skips the rest.
+2. **Your turn.** The strokes stay faint and fill in as the user types them. After half a second without
+   progress, a ring or a moving dot shows the next key. Nothing goes into the text.
+3. A right try closes the menu. A wrong key, or a lift in the middle of a swipe, starts the word again.
+   Replay plays it again; Cancel goes back to the menu.
 
 ## How it fits the code
 

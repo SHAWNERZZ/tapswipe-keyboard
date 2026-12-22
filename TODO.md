@@ -130,6 +130,7 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Show me how: arrows, the way back beside the way there, and a practice step.
 - 2026-12-22: Show me how: short swipes of one thumb join into one.
 - 2026-12-22: Show me how: both thumbs may swipe at once; two strokes for a whole word are preferred.
 - 2026-12-22: Show me how: more swipes, thumbs may cross the middle and tap during a swipe. Menu has a ✕.

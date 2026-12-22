@@ -266,6 +266,8 @@ object TapSwipeWordStrip {
     }
 
     fun showHow() { show(menu.value?.copy(demo = true)) }
+    /** The user typed the word as shown: back to the keys. */
+    fun finishHow() = endMenu()
     fun endHow() { show(menu.value?.copy(demo = false)) }
 
     /** Never suggest: the word is blocked, and the next best reading takes its place in the text. */
