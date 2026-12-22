@@ -112,6 +112,10 @@ STRIP_CASES = [
     # The search reads the swipe and the first taps as one word ("speech").
     ("roll peck after mixed", "we should get some +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 u=$ now",
      "We should get some chorizo now"),
+    # The Peck reading goes when the word is finished, by a space or by the next word.
+    ("peck gone after space", "plan +b@350 _", None, {"laststrip": "/plan b", "nolaststrip": True}),
+    ("peck gone after word", "plan +b@350 u=$ d=* now", None, {"laststrip": "plan b", "nolaststrip": True}),
+    ("peck there while open", "plan +b@350", None, {"laststrip": "/plan b"}),
     ("roll loose taps", "+b u=b", "B"),
     ("roll part peck", "plan +b@350 u=$", "Plan b"),
     ("roll learns once", "we like that u=that u=* u=* then", "We like that then", {"nostriplog": ["instead of"]}),
@@ -294,6 +298,10 @@ def main():
         slog = dev.adb("logcat", "-d", "-s", "TapSwipeWordStrip", check=False)
         problems = wrong + [f"no log {x!r}" for x in checks.get("striplog", []) if x not in slog]
         problems += [f"log {x!r}" for x in checks.get("nostriplog", []) if x in slog]
+        if "laststrip" in checks:
+            last = [x for x in slog.splitlines() if ": strip " in x][-1].lower()
+            if (checks["laststrip"] in last) == checks.get("nolaststrip", False):
+                problems.append(f"strip {last.split(': strip ')[1]!r}")
         problems += [f"no log {x!r}" for x in checks.get("log", []) if x not in out]
         problems += [f"log {x!r}" for x in checks.get("nolog", []) if x in out]
         if "forgets" in checks:

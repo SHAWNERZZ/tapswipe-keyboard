@@ -17,8 +17,12 @@ class TapSwipeWordHistory {
      */
     class Option(@JvmField val text: String, @JvmField val peck: Boolean = false, @JvmField val covers: Int = 1)
 
-    /** A word (or the words of one reading) with its readings, best first, as a ring. */
-    class Word(@JvmField var start: Int, @JvmField val ring: List<Option>) {
+    /**
+     * A word (or the words of one reading) with its [readings], best first. The first [RING] turn as
+     * a ring; the rest fill in when the Peck reading goes ([dropPecks]).
+     */
+    class Word(@JvmField var start: Int, private val readings: List<Option>) {
+        @JvmField var ring = readings.take(RING)
         @JvmField var at = 0
         /** The text as it stands in the field: the reading with the capital it was written with. */
         @JvmField var text = ring[0].text
@@ -27,6 +31,14 @@ class TapSwipeWordHistory {
         @JvmField var underWords: List<Word> = emptyList()
         val end: Int get() = start + text.length
         val shown: Option get() = ring[at]
+
+        internal fun dropPeck(): Boolean {
+            val now = shown
+            if (now.peck || ring.none { it.peck }) return false
+            ring = readings.filter { !it.peck }.take(RING)
+            at = ring.indexOf(now)
+            return true
+        }
     }
 
     /** A change to make in the field: [start] until [end], which reads [old], becomes [text]. */
@@ -100,6 +112,12 @@ class TapSwipeWordHistory {
             p = s
         }
     }
+
+    /**
+     * The words are finished: the taps as typed are no longer a reading to pick. A word that shows
+     * them keeps its ring, so the choice can still be undone. True when a word changed.
+     */
+    fun dropPecks(): Boolean = words.count { it.dropPeck() } > 0
 
     /** The word that starts at [start] and reads [shown], if it still does. */
     fun find(start: Int, shown: String): Word? =
@@ -205,6 +223,8 @@ class TapSwipeWordHistory {
     }
 
     companion object {
+        const val RING = 3
+
         fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '\''
 
         /** The words in [text] with the word before each on its line and sentence, or null. */

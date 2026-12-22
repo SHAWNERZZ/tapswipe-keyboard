@@ -247,7 +247,7 @@ object TapSwipeSpaceless {
 
     /** The strip changes a word or moves the cursor: the open words are final. */
     internal fun commitForStrip() {
-        if (stretchOpen) commitStretch()
+        if (stretchOpen) commitStretch(forStrip = true)
     }
 
     internal fun inBatch(change: () -> Boolean): Boolean {
@@ -271,7 +271,7 @@ object TapSwipeSpaceless {
     private fun capitalI(w: String) = if (w == "i" || w.startsWith("i'")) "I" + w.substring(1) else w
 
     /**
-     * Worker thread: up to three readings of each word of [best], the word as it stands first. The
+     * Worker thread: three readings (four with a Peck reading) of each word of [best], the word as it stands first. The
      * last word also gets the Peck reading of its [taps] last taps ([typed]) and the [join] reading,
      * which may replace several words. Call before the freeze renumbers the groups.
      */
@@ -305,7 +305,7 @@ object TapSwipeSpaceless {
                 if (join != null && real.size > 1) out.add(TapSwipeWordHistory.Option(cap(join, real[real.size - 2]), covers = 2))
             }
             for ((w, _) in sc.words(sp[0], sp[1], ctx)) {
-                if (out.size >= 3) break
+                if (out.size >= TapSwipeWordHistory.RING + (if (peck != null && i == real.last()) 1 else 0)) break
                 val o = cap(withCaps(w, sc.groupCaps(sp[0])), i)
                 if (out.none { it.text.equals(o, ignoreCase = true) }) out.add(TapSwipeWordHistory.Option(o))
             }
@@ -464,7 +464,7 @@ object TapSwipeSpaceless {
         viewRef = WeakReference(view)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                TapSwipeWordStrip.finishRolls()
+                TapSwipeWordStrip.onKeyDown()
                 val key = keyAt(view, keyboard, e.x, e.y)
                 val code = key?.code ?: 0
                 // The Peck key asks for the traditional peck mode for one word: letters go to the
@@ -1079,7 +1079,7 @@ object TapSwipeSpaceless {
     }
 
     /** Commits the stretch as it reads with all its strokes, waiting briefly for the last read. */
-    private fun commitStretch(phantomSpace: Boolean = true) {
+    private fun commitStretch(phantomSpace: Boolean = true, forStrip: Boolean = false) {
         if (!stretchOpen) return
         val kb = imeKeyboard()
         // Queued after every stroke, so it sees them all. If the last read skipped some, read now.
@@ -1142,7 +1142,8 @@ object TapSwipeSpaceless {
             finalWords || fresh.isNotEmpty()) else null
         resetStretch()
         reopen = keep
-        TapSwipeWordStrip.attach(readings, null)
+        // A swipe on the strip commits first; the Peck reading must still be there for it.
+        TapSwipeWordStrip.attach(readings, null, finished = !forStrip)
     }
 
     /** Set false by commits that must not be reopened (a cursor move, leaving the field). */

@@ -116,6 +116,25 @@ class TapSwipeWordHistoryTest {
         assertNull(h.find(0, "do")); assertNotNull(h.find(0, "so"))
     }
 
+    @Test fun `a finished word loses its Peck reading and gets the next one`() {
+        val ring = chorizo + Option("to")
+        type("or I do", ring("or"), ring("I"), ring)
+        assertEquals("or I so/do/chorizo", strip())
+        assertTrue(h.dropPecks()); assertEquals("or I to/do/so", strip())
+        assertTrue(h.chips().none { it.covered })
+        roll("do"); roll("so"); assertEquals("or I to", field)
+        type("or I do", ring("or"), ring("I"), ring)
+        roll("do"); roll("chorizo"); assertEquals("or I so", field)
+        assertTrue(h.dropPecks()); assertEquals("or I do/so/to", strip())
+    }
+
+    @Test fun `a chosen Peck reading stays and can be undone`() {
+        type("or I do", ring("or"), ring("I"), chorizo)
+        roll("do"); assertEquals("chorizo", field)
+        assertTrue(!h.dropPecks())
+        roll("chorizo", up = false); assertEquals("or I do", field)
+    }
+
     @Test fun `words with their context`() {
         assertEquals(listOf("I" to null, "am" to "I", "Go" to null, "on" to "Go"),
             TapSwipeWordHistory.wordsWithContext("I am. Go on"))

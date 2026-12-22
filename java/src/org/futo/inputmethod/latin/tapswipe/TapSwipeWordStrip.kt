@@ -74,13 +74,15 @@ object TapSwipeWordStrip {
 
     /**
      * Spaceless typing wrote words: [readings] of the words before the cursor, oldest first, and the
-     * taps that read as no word yet ([looseTaps]).
+     * taps that read as no word yet ([looseTaps]). [finished]: the user typed on, so the words lose
+     * their Peck reading.
      */
-    fun attach(readings: List<List<TapSwipeWordHistory.Option>>, looseTaps: String?) {
+    fun attach(readings: List<List<TapSwipeWordHistory.Option>>, looseTaps: String?, finished: Boolean = false) {
         if (!active) return
         loose = looseTaps
         if (!read()) return
         history.attach(readings, cursor)
+        if (finished) history.dropPecks()
         publish()
     }
 
@@ -148,6 +150,7 @@ object TapSwipeWordStrip {
         finishRolls()
         TapSwipeSpaceless.commitForStrip()
         TapSwipeSpaceless.dropReopen()
+        history.dropPecks()
         if (!read()) return
         val now = history.chips()
         val i = now.indexOfFirst { it.start == chip.start && it.text == chip.text }
@@ -162,6 +165,12 @@ object TapSwipeWordStrip {
     fun pickLoose() {
         TapSwipeSpaceless.pickSuggestion(loose ?: return, peck = true)
         changed()
+    }
+
+    /** A key went down. With no open words, the words before are finished: see [attach]. */
+    fun onKeyDown() {
+        finishRolls()
+        if (active && !TapSwipeSpaceless.isStretchOpen && history.dropPecks()) publish()
     }
 
     /**

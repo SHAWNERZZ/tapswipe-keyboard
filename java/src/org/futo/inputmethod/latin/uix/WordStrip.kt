@@ -1,7 +1,7 @@
 package org.futo.inputmethod.latin.uix
 
 import android.util.Log
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -23,9 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.tapswipe.TapSwipeDebug
@@ -101,22 +105,24 @@ private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
                      onRoll: (up: Boolean) -> Boolean, onTap: () -> Unit) {
     val colors = LocalKeyboardScheme.current
     val row = with(LocalDensity.current) { RowHeight.toPx() }
-    val y = remember { Animatable(0f) }
+    // Set directly, never from a coroutine: a late update from the finger used to cancel the slide back,
+    // and the word stayed off its row (2026-12-22).
+    var y by remember { mutableFloatStateOf(0f) }
+    var settle by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val roll by rememberUpdatedState(onRoll)
-    val drag = rememberDraggableState { d -> scope.launch { y.snapTo((y.value + d).coerceIn(-row, row)) } }
+    val drag = rememberDraggableState { d -> settle?.cancel(); y = (y + d).coerceIn(-row, row) }
     Box(contentAlignment = Alignment.Center, modifier = Modifier
         .fillMaxHeight()
         // Also for a word with one reading: a swipe on it is not a tap.
         .draggable(drag, Orientation.Vertical, onDragStopped = { speed ->
-            val to = y.value
             // A third of a row, or a quick flick.
-            if ((abs(to) > row / 3 || abs(speed) > row * 12) && roll(if (abs(to) > row / 3) to < 0 else speed < 0)) {
-                // The words moved one row; start where the finger left them.
-                val up = if (abs(to) > row / 3) to < 0 else speed < 0
-                y.snapTo(to + if (up) row else -row)
-            }
-            y.animateTo(0f, tween(120))
+            val far = abs(y) > row / 3
+            val up = if (far) y < 0 else speed < 0
+            // The words moved one row; start where the finger left them.
+            if ((far || abs(speed) > row * 12) && roll(up)) y += if (up) row else -row
+            settle?.cancel()
+            settle = scope.launch { animate(y, 0f, animationSpec = tween(120)) { v, _ -> y = v } }
         })
         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
         .onGloballyPositioned {
@@ -132,7 +138,7 @@ private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
         .padding(horizontal = 8.dp)
         .clipToBounds()
     ) {
-        val at = { k: Int -> Modifier.offset { IntOffset(0, (k * row + y.value).roundToInt()) } }
+        val at = { k: Int -> Modifier.offset { IntOffset(0, (k * row + y).roundToInt()) } }
         val dim = colors.onSurfaceVariant.copy(alpha = 0.7f)
         Reading(chip.above, chip.abovePeck, 14, dim, at(-1))
         Reading(chip.text, chip.peck, 18, if (current) colors.primary else colors.onSurface, at(0))
