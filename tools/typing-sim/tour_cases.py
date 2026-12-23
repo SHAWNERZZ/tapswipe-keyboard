@@ -1,9 +1,10 @@
 """Goes through the tour (Learn TapSwipe) on the emulator: says yes to each feature, does each lesson with
 simulated thumbs, and checks that the lesson counts as done.
 
-    pipenv run python tour_cases.py [--no]    --no: says no to each feature but the first two
+    pipenv run python tour_cases.py [--no | --spaces] [--shots]    --no: says no to each feature but the first two;
+    --spaces: says no to spaceless typing only, so the lessons show the space bar
 
-Needs QWERTY with the comma gesture, the enter key swipes and the apostrophe key on, so the keys stay in place.
+The player logs where the thumbs must go. --shots keeps a picture of each finished lesson in runs/.
 """
 import random
 import subprocess
@@ -17,12 +18,12 @@ from simlib.runner import Session  # noqa: E402
 
 PKG = "org.futo.inputmethod.latin.unstable"
 MAIN = f"{PKG}/org.futo.inputmethod.latin.uix.settings.SettingsActivity"
-# The pages in order (TapSwipeTour.PAGES). "?": a question, "=": the choice of signs, else a lesson: its strokes.
-PAGES = [("MODE", "?"), ("MIX", "how"), ("TWO", "how"), ("DURING", "how"), ("SPACELESS", "?"), ("SENTENCE", "this is what we want"),
-         ("CAPITAL", "we met ^ rose"), ("PECK", "v +z +o +r +b +o"), ("STRIP", "?"), ("ROLL", "we like this roll"),
-         ("BACKSPACE", "want +s < <"), ("BACKSPACE_UP", "?"), ("BACKSPACE_UP", "<up"), ("TRAILS", "?"), ("COMMA", "?"), ("COMMA", "yes , we"),
-         ("APOSTROPHE", "?"), ("APOSTROPHE", "rose +' +s dog"), ("ENTER", "?"), ("ENTER", "="), ("ENTER", "what enter"),
-         ("GEOMETRY", "?"), ("MASTER", "?")]
+# The pages in order (TapSwipeTour.PAGES). "?": a question, "=": the choice of signs, "free": the last page, else the reply.
+PAGES = [("MODE", "?"), ("MIX", "Party"), ("TWO", "Nice"), ("DURING", "Lunch"), ("SPACELESS", "?"), ("SENTENCE", "How are you"),
+         ("CAPITAL", "On Friday"), ("PECK", "Jaxon"), ("STRIP", "?"), ("ROLL", "See you soon"), ("BACKSPACE", "Here"),
+         ("BACKSPACE_UP", "?"), ("BACKSPACE_UP", "See you there"), ("TRAILS", "?"), ("COMMA", "?"), ("COMMA", "Yes, please"),
+         ("APOSTROPHE", "?"), ("APOSTROPHE", "Let's go"), ("ENTER", "?"), ("ENTER", "="), ("ENTER", "Lunch?"),
+         ("GEOMETRY", "?"), ("MASTER", "?"), ("FREE", "free")]
 SKIPPED = {"STRIP", "ROLL", "BACKSPACE_UP", "TRAILS", "COMMA", "APOSTROPHE", "ENTER", "GEOMETRY", "MASTER"}
 
 
@@ -59,86 +60,74 @@ def main():
             sess.player.play(finger.to_script(strokes))
             time.sleep(wait)
 
-    def line(code, dx, dy):
-        k = L.key_by_code(code) if isinstance(code, int) else L.key_for(code)
-        play([finger.Stroke("swipe", "", [(i * 12, k.cx + dx * i / 10, k.cy + dy * i / 10) for i in range(11)])], 1.2)
-
-    def key(code):
-        k = L.key_by_code(code)
-        play([finger.Stroke("tap", "", [(0, k.cx, k.cy), (50, k.cx, k.cy), (90, k.cx, k.cy)])], 0.8)
-
-    def how():
-        made = []
-        for n, (ks, at) in enumerate(x.split(":") for x in lines("how")[-1]):
-            at, c, pts = [int(i) for i in at.split(",")], [L.key_for(ch) for ch in ks], []
-            for a, b, i, j in zip(c, c[1:], at, at[1:]):
-                m = (j - i) * 10
-                pts += [((i * 10 + q) * 25, a.cx + (b.cx - a.cx) * q / m, a.cy + (b.cy - a.cy) * q / m) for q in range(m)]
-            pts += [(at[-1] * 250 + d, c[-1].cx, c[-1].cy) for d in (0, 60)]
-            s = finger.Stroke("swipe" if len(ks) > 1 else "tap", ks, pts)
-            s.pointer = n
-            made.append(s)
-        play(made, 1.5)
-
-    def do(steps):
-        strokes, t = [], 0.0
-        for w in steps.split():
-            if w in ("how", "v", "roll", "<", "<up", ",", "^", "enter"):
-                play(strokes, 1.5)
-                strokes, t = [], 0.0
-            if w == "how":
-                how()
-            elif w == "v":
-                line(32, 0, 160)
-            elif w == "roll":
-                _, _, x, y = lines("at")[-1]
-                dev.sh(f"input swipe {x} {y} {x} {int(y) - 50} 120")
-                time.sleep(1)
-            elif w == "<":
-                key(-5)
-            elif w == "<up":
-                line(-5, 0, -220)
-            elif w == ",":
-                c, sp = L.key_for("c"), L.key_for(" ")
-                line("c", 0, sp.cy - c.cy)
-            elif w == "^":
-                key(-1)
-            elif w == "enter":
-                line(10, 0, -160)
+    def do():
+        """Does each step the player asks for, until none comes. A log line "try n x,y,at;x,y,at ..." has a step's strokes."""
+        seen = 0
+        while True:
+            for _ in range(24 if not seen else 5):
+                todo = lines("try")
+                if len(todo) > seen:
+                    break
+                time.sleep(0.5)
             else:
-                ch = w[1:] if w[0] == "+" else w
-                strokes.append(finger.tap(rng, L, ch, p, t) if w[0] == "+" else finger.swipe(rng, L, ch, p, t))
-                t = strokes[-1].points[-1][0] + 250
-        play(strokes, 1.5)
+                return
+            seen = len(todo)
+            if todo[-1][1] == "roll":
+                _, _, x, y = [w for w in lines("at") if w[1] == "son"][-1]
+                dev.sh(f"input swipe {x} {y} {x} {int(y) - 50} 120")
+                time.sleep(0.6)
+                continue
+            made = []
+            for n, stroke in enumerate(todo[-1][1:]):
+                at, pts = [[int(v) for v in q.split(",")] for q in stroke.split(";")], []
+                for a, b in zip(at, at[1:]):
+                    m = (b[2] - a[2]) * 10
+                    pts += [((a[2] * 10 + q) * 20, a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m) for q in range(m)]
+                pts += [(at[-1][2] * 200 + d, at[-1][0], at[-1][1]) for d in (0, 50)]
+                s = finger.Stroke("swipe" if len(at) > 1 else "tap", "", pts)
+                s.pointer = n
+                made.append(s)
+            play(made, 0.6)
+
+    def shot(name):
+        with open(f"runs/tour-{name}.png", "wb") as f:
+            f.write(subprocess.run(["/opt/android-sdk/platform-tools/adb", "-s", "emulator-5580", "exec-out", "screencap", "-p"],
+                                   capture_output=True).stdout)
 
     failed = 0
+    refused = set(SKIPPED) if no else {"SPACELESS", "SENTENCE"} if "--spaces" in sys.argv else set()
     for name, what in PAGES:
-        if no and name in SKIPPED and what != "?":
+        if name in refused and what != "?" or "SPACELESS" in refused and name in ("STRIP", "ROLL"):
             continue
-        want = "tour-yes" if what == "?" else "tour-next" if what == "=" else "tour-skip"
+        want = "tour-yes" if what == "?" else "tour-next" if what in ("=", "free") else "tour-skip"
         for _ in range(12):
             time.sleep(0.5)
-            if button(want) and (what != "how" or lines("how")):
+            if button(want):
                 break
         else:
             print(f"FAIL {name}: no {want}")
             failed += 1
             break
         if what == "?":
-            press("tour-no" if no and name in SKIPPED else "tour-yes")
+            press("tour-no" if name in refused else "tour-yes")
             continue
         if what == "=":
             press("tour-next")
             continue
-        time.sleep(1.2)
-        do(what)
+        if what == "free":
+            time.sleep(1.5)
+            t = 0
+            for w in ("very", "nice"):
+                play([finger.swipe(rng, L, w, p, t)], 1.5)
+            shot(name)
+            press("tour-next")
+            continue
+        do()
         done = (button("tour-next", "tour-skip") or [""])[0] == "tour-next"
         failed += not done
         print(f"{'ok  ' if done else 'FAIL'} {name:13} {what}")
-        if not done:
-            with open(f"runs/tour-{name}.png", "wb") as f:
-                f.write(subprocess.run(["/opt/android-sdk/platform-tools/adb", "-s", "emulator-5580", "exec-out", "screencap", "-p"],
-                                       capture_output=True).stdout)
+        if not done or "--shots" in sys.argv:
+            shot(name)
         press("tour-next" if done else "tour-skip")
     time.sleep(1)
     crash = dev.adb("logcat", "-d", "-s", "AndroidRuntime", check=False)

@@ -42,27 +42,54 @@ class TapSwipeTourTest {
     }
 
     @Test fun eachPracticeWordShowsWhatItsLessonSays() {
-        val mix = TapSwipeHowTo.strokes(Lesson.MIX.practice!!)
+        val mix = Lesson.MIX.steps().single().strokes
         assertTrue(mix.any { it.isSwipe } && mix.any { !it.isSwipe })
-        val two = TapSwipeHowTo.strokes(Lesson.TWO.practice!!)
-        assertEquals(setOf(true, false), two.filter { it.isSwipe }.map { it.left }.toSet())
-        val during = TapSwipeHowTo.strokes(Lesson.DURING.practice!!)
+        assertEquals(listOf("ni", "ce"), Lesson.TWO.steps().single().strokes.map { it.keys })
+        val during = Lesson.DURING.steps().single().strokes
         assertTrue(during.any { s -> during.any { t -> !t.isSwipe && t.left != s.left && t.at[0] > s.at.first() && t.at[0] < s.at.last() } })
     }
 
-    @Test fun aLessonIsDoneWhenTheTextSaysSo() {
-        assertTrue(Lesson.SENTENCE.reached("Oops this is what we want."))
-        assertFalse(Lesson.SENTENCE.reached("This is what we"))
-        assertTrue(Lesson.BACKSPACE_UP.reached("We like "))
-        assertFalse(Lesson.BACKSPACE_UP.reached(Lesson.BACKSPACE_UP.start))
-        assertTrue(Lesson.CAPITAL.reached("We met Rose"))
-        assertTrue(Lesson.CAPITAL.reached("We met Rise"))
-        assertFalse(Lesson.CAPITAL.reached("We met rose"))
-        assertTrue(Lesson.PECK.reached("Zorbo "))
-        assertFalse(Lesson.PECK.reached("Azorbo"))
-        assertTrue(Lesson.COMMA.reached("Yes, we do"))
-        assertTrue(Lesson.APOSTROPHE.reached("Rose's dog"))
-        assertFalse(Lesson.APOSTROPHE.reached("Roses dog"))
-        assertFalse(Lesson.ROLL.reached("We like this"))
+    @Test fun theRepliesReadAsMeant() {
+        val replies = Lesson.entries.associateWith { it.steps(0 to "?").last().after }
+        assertEquals("Party", replies[Lesson.MIX])
+        assertEquals("How are you", replies[Lesson.SENTENCE])
+        assertEquals("On Friday", replies[Lesson.CAPITAL])
+        assertEquals("Jaxon", replies[Lesson.PECK])
+        assertEquals("See you soon", replies[Lesson.ROLL])
+        assertEquals("Here", replies[Lesson.BACKSPACE])
+        assertEquals("See you there", replies[Lesson.BACKSPACE_UP])
+        assertEquals("Yes, please", replies[Lesson.COMMA])
+        assertEquals("Let's go", replies[Lesson.APOSTROPHE])
+        assertEquals("Lunch?", replies[Lesson.ENTER])
+    }
+
+    @Test fun eachStepGoesOnFromTheOneBefore() = Lesson.entries.forEach { l ->
+        for (spaces in listOf(false, true)) l.steps(0 to "?", spaces).zipWithNext { a, b -> assertEquals(a.after, b.before) }
+    }
+
+    @Test fun theTextGrowsLetterByLetter() {
+        val friday = Lesson.CAPITAL.steps().last()
+        assertEquals(listOf("On", "On F", "On Fr", "On Friday"), listOf(0, 1, 2, 6).map { friday.text(it) })
+        val slip = Lesson.BACKSPACE.steps()
+        assertEquals(listOf("Hete", "Hete", "H"), listOf(slip[0].text(4), slip[1].text(0), slip[1].text(1)))
+    }
+
+    @Test fun theSpaceBarIsShownOnlyWithoutSpacelessTyping() {
+        fun taps(spaces: Boolean) = Lesson.APOSTROPHE.steps(spaces = spaces).count { it.strokes[0].keys == " " }
+        assertEquals(0, taps(false))
+        assertEquals(1, taps(true))
+        assertEquals("Let's go", Lesson.APOSTROPHE.steps(spaces = true).last().after)
+    }
+
+    /** A tap must not count as the flick, and a tap at the end of a wide key is on the key. */
+    @Test fun aFlickIsNotATap() {
+        val step = Lesson.PECK.steps().first()
+        val keys = mapOf(' ' to TapSwipePractice.Point(500f, 0f, 150f), TapSwipeScript.SPACE_DOWN to TapSwipePractice.Point(500f, 100f, 150f))
+        val p = TapSwipePractice(step.strokes, keys, 100f, 100f)
+        p.down(1, 640f, 0f); p.up(1)
+        assertFalse(p.isDone)
+        assertEquals(1, p.mistakes)
+        p.down(1, 640f, 0f); p.move(1, 645f, 80f); p.up(1)
+        assertTrue(p.isDone)
     }
 }

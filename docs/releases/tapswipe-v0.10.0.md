@@ -22,7 +22,8 @@ All of it runs on your phone.
 ## Added
 
 **Learn TapSwipe** (**Settings → TapSwipe → Learn TapSwipe**)
-- A tour that shows each feature, asks if you want it, and lets you try it on the real keyboard.
+- A tour that shows each feature and asks if you want it. The keyboard then plays how it works, and you do
+  the same.
 - Opens by itself the first time, while TapSwipe is off.
 
 **Spaceless typing** (English only)

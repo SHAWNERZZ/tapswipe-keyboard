@@ -108,6 +108,7 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Tour: each lesson plays on the keys and is copied step by step, as replies in a chat.
 - 2026-12-22: Tour for new users: shows, asks about and teaches each feature. Test: `tools/typing-sim/tour_cases.py`.
 - 2026-12-22: One Peck choice in the suggestion strip; the pin setting is gone.
 - 2026-12-22: Show me how: arrows, the way back beside the way there, and a practice step.

@@ -1,17 +1,19 @@
 package org.futo.inputmethod.latin.tapswipe
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Follows the fingers while the user types a word as [strokes] show it ("Show me how", and later the
- * tutorial). Nothing is typed into the field. A pause is fine. A wrong key, or a lift in the middle of a
+ * Follows the fingers while the user types a word as [strokes] show it ("Show me how", and the
+ * lessons of the tour). Nothing is typed into the field. A pause is fine. A wrong key, or a lift in the middle of a
  * swipe, starts the word again.
  *
  * [keys]: the middle of each letter key; [keyWidth] and [keyHeight] in the same unit.
  */
 class TapSwipePractice(@JvmField val strokes: List<TapSwipeHowTo.Stroke>, private val keys: Map<Char, Point>,
                        private val keyWidth: Float, private val keyHeight: Float) {
-    data class Point(@JvmField val x: Float, @JvmField val y: Float)
+    /** [slack]: how far to each side of the middle still counts as the middle, for wide keys. */
+    data class Point(@JvmField val x: Float, @JvmField val y: Float, @JvmField val slack: Float = 0f)
 
     private val total = strokes.sumOf { it.keys.length }
     /** Keys reached in each stroke. */
@@ -104,7 +106,7 @@ class TapSwipePractice(@JvmField val strokes: List<TapSwipeHowTo.Stroke>, privat
 
     private fun distance(p: Point, key: Char): Float {
         val k = keys.getValue(key)
-        return hypot((p.x - k.x) / keyWidth, (p.y - k.y) / keyHeight)
+        return hypot(maxOf(0f, abs(p.x - k.x) - k.slack) / keyWidth, (p.y - k.y) / keyHeight)
     }
 
     private companion object {

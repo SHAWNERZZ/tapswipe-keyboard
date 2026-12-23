@@ -3,6 +3,7 @@ package org.futo.inputmethod.latin.tapswipe
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +53,7 @@ object TapSwipeWordStrip {
     private val rolledPecks = HashSet<String>()
 
     fun onStartInputView(spaceless: Boolean, restarting: Boolean) {
-        endMenu()
+        if (!teaching) endMenu()
         TapSwipeSpaceless.context?.let { TapSwipeWordVotes.load(it) }
         finishRolls()
         active = spaceless && try { DataStoreHelper.getSetting(TapSwipeWordStripSetting) } catch (e: Exception) { false }
@@ -60,6 +61,7 @@ object TapSwipeWordStrip {
         loose = null
         after = ""
         if (active) { state.value = State(emptyList(), -1, null); changed() } else state.value = null
+        lesson.value?.let { showLesson(it) }
     }
 
     fun onFinishInputView() {
@@ -115,6 +117,8 @@ object TapSwipeWordStrip {
     }
 
     private fun publish() {
+        // The strip shows the lesson's words, not the field's.
+        if (teaching) return
         val chips = history.chips()
         state.value = State(chips, chips.indexOfLast { it.start < cursor }, loose)
         if (TapSwipeDebug.logText) Log.d(TAG, "strip " + chips.takeLast(8).joinToString(" | ") {
@@ -123,9 +127,9 @@ object TapSwipeWordStrip {
 
     /** A swipe on [chip]: [up] brings the reading below into the text. False when nothing changed. */
     fun roll(chip: TapSwipeWordHistory.Chip, up: Boolean): Boolean {
+        if (teaching) return rollInLesson(chip, up)
         val was = chip.word ?: return false
         return change(was.start, was.text) { word -> word?.let { history.roll(it, up) } }
-            .also { if (it) rolled.intValue++ }
     }
 
     /**
@@ -162,6 +166,7 @@ object TapSwipeWordStrip {
 
     /** A tap on [chip]: the cursor goes to the end of its word; for the last word, to the end of the text. */
     fun tap(chip: TapSwipeWordHistory.Chip) {
+        if (teaching) return
         finishRolls()
         TapSwipeSpaceless.commitForStrip()
         TapSwipeSpaceless.dropReopen()
@@ -220,19 +225,58 @@ object TapSwipeWordStrip {
      */
     data class Menu(val word: String, val count: Int, val steps: Int, val undo: Menu? = null,
                     val forget: Boolean = false, val banned: Boolean = false, val demo: Boolean = false,
-                    /** Only the demo, asked for by the tutorial: there is no menu to go back to. */
-                    internal val lesson: Boolean = false,
+                    /** A lesson of the tour: only the player, there is no menu to go back to. */
+                    internal val lesson: List<TapSwipeScript.Step>? = null,
                     internal val start: Int = -1, internal val shown: String? = null)
 
     val menu = mutableStateOf<Menu?>(null)
 
-    /** For the tutorial: how many words the user typed as shown, and how many the user changed by a swipe. */
-    val practiced = mutableIntStateOf(0)
-    val rolled = mutableIntStateOf(0)
+    // ---- The lessons of the tour. The player (uix/WordMenu.kt) tells the page and the strip where it is. ----
 
-    /** The tutorial: shows how to type [word] and lets the user practice it, without the menu. */
-    fun practice(word: String) { endMenu(); menu.value = Menu(word, 0, 0, demo = true, lesson = true) }
-    fun endPractice() { if (menu.value?.lesson == true) menu.value = null }
+    enum class Phase { WATCH, TRY, AGAIN, DONE }
+    class Lesson(@JvmField val step: TapSwipeScript.Step, @JvmField val text: String, @JvmField val phase: Phase)
+
+    /** Null: no lesson is on the keys. */
+    val lesson = mutableStateOf<Lesson?>(null)
+    /** The reading the user has rolled to in a step with a ring. */
+    val ringAt = mutableIntStateOf(1)
+    /** The player's finger on the strip, 0 at the start of its swipe to 1; less than 0: none. [rollShift]: how far the word follows. */
+    val rollFinger = mutableFloatStateOf(-1f)
+    val rollShift = mutableFloatStateOf(0f)
+    private val teaching get() = menu.value?.lesson != null
+
+    fun teach(steps: List<TapSwipeScript.Step>) { endMenu(); menu.value = Menu("", 0, 0, demo = true, lesson = steps) }
+    fun replay() { menu.value?.lesson?.let { menu.value = Menu("", 0, 0, demo = true, lesson = it.toList()) } }
+    fun endLesson() {
+        if (!teaching) return
+        menu.value = null
+        lesson.value = null
+        rollFinger.floatValue = -1f
+        rollShift.floatValue = 0f
+        if (active) { state.value = State(emptyList(), -1, null); changed() }
+    }
+
+    fun showLesson(now: Lesson) {
+        if (!teaching) return
+        lesson.value = now
+        if (!active) return
+        val words = now.text.split(' ').filter { it.isNotEmpty() }
+        val ring = now.step.ring
+        state.value = State(words.mapIndexed { i, w ->
+            val at = if (ring != null && i == words.lastIndex) ringAt.intValue else -1
+            TapSwipeWordHistory.Chip(i, i, w, if (at < 0) null else ring!!.getOrNull(at - 1), if (at < 0) null else ring!!.getOrNull(at + 1),
+                false, false, false, false, null)
+        }, words.lastIndex, null)
+    }
+
+    private fun rollInLesson(chip: TapSwipeWordHistory.Chip, up: Boolean): Boolean {
+        val now = lesson.value ?: return false
+        val ring = now.step.ring ?: return false
+        val to = ringAt.intValue + if (up) 1 else -1
+        if (now.phase == Phase.WATCH || now.phase == Phase.DONE || chip.start != state.value?.chips?.lastIndex || to !in ring.indices) return false
+        ringAt.intValue = to
+        return true
+    }
 
     /** The word Never replaced, and the reading it had, for Undo. */
     private var bannedWord: TapSwipeWordHistory.Word? = null
@@ -247,6 +291,7 @@ object TapSwipeWordStrip {
     }
 
     fun openMenu(chip: TapSwipeWordHistory.Chip) {
+        if (teaching) return
         // "test," is about "test"; "plan b" about its last word.
         val word = (chip.word?.text ?: chip.text).split(' ').last().trim { !TapSwipeWordHistory.isWordChar(it) }
         if (word.none { it.isLetter() }) return
@@ -279,8 +324,8 @@ object TapSwipeWordStrip {
 
     fun showHow() { show(menu.value?.copy(demo = true)) }
     /** The user typed the word as shown: back to the keys. */
-    fun finishHow() { practiced.intValue++; endMenu() }
-    fun endHow() { if (menu.value?.lesson == true) endPractice() else show(menu.value?.copy(demo = false)) }
+    fun finishHow() = endMenu()
+    fun endHow() { if (teaching) endLesson() else show(menu.value?.copy(demo = false)) }
 
     /** Never suggest: the word is blocked, and the next best reading takes its place in the text. */
     fun ban() {

@@ -8,10 +8,13 @@ import android.widget.EditText
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,13 +35,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.widget.doAfterTextChanged
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -58,6 +65,8 @@ import org.futo.inputmethod.latin.TapSwipeWordStripSetting
 import org.futo.inputmethod.latin.TapSwipeWordTrailsSetting
 import org.futo.inputmethod.latin.tapswipe.EnterFlickCatalog
 import org.futo.inputmethod.latin.tapswipe.EnterFlicks
+import org.futo.inputmethod.latin.tapswipe.TapSwipeHowTo
+import org.futo.inputmethod.latin.tapswipe.TapSwipeScript
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTour
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTour.Feature
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTour.Lesson
@@ -156,7 +165,7 @@ fun TapSwipeTutorialScreen(navController: NavHostController) {
     val back = { turn(back = true) }
     // Typing belongs to the lessons only.
     LaunchedEffect(index) {
-        if (page?.lesson == null) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+        if (page?.lesson == null && page?.free != true) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(view.windowToken, 0)
     }
     ScrollableList {
@@ -181,6 +190,7 @@ fun TapSwipeTutorialScreen(navController: NavHostController) {
                     EnterFlickGrid()
                     Buttons(done = true, next, back)
                 }
+                page.free -> FreePage(next, back)
                 // One composition for all lessons in a row, so the keyboard stays open between them.
                 else -> LessonPage(page.lesson!!, next, back)
             }
@@ -224,80 +234,132 @@ private fun Buttons(done: Boolean, next: () -> Unit, back: () -> Unit, more: @Co
     }
 }
 
+/** The keys and places of a step in words: "Right taps p, left swipes a-r-t-y", or what to press. */
+@Composable
+private fun hintOf(step: TapSwipeScript.Step): String {
+    val keys = step.strokes.firstOrNull()?.keys ?: return stringResource(R.string.tapswipe_do_roll)
+    return when {
+        keys.last() == TapSwipeScript.SHIFT -> stringResource(R.string.tapswipe_do_shift)
+        keys.last() == TapSwipeScript.SPACE -> stringResource(R.string.tapswipe_do_space)
+        keys.last() == TapSwipeScript.DELETE -> stringResource(R.string.tapswipe_do_backspace)
+        keys.last() == TapSwipeScript.DELETE_UP -> stringResource(R.string.tapswipe_do_backspace_up)
+        keys.last() == TapSwipeScript.SPACE_DOWN -> stringResource(R.string.tapswipe_do_peck)
+        keys.last() == TapSwipeScript.COMMA_END -> stringResource(R.string.tapswipe_do_comma)
+        keys.first() == TapSwipeScript.ENTER -> stringResource(R.string.tapswipe_do_enter)
+        else -> TapSwipeHowTo.describe(step.strokes)
+    }
+}
+
+/** One message of the chat. [mine]: at the right, in color. */
+@Composable
+private fun Bubble(mine: Boolean, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.widthIn(max = 280.dp)
+            .clip(RoundedCornerShape(18.dp, 18.dp, if (mine) 4.dp else 18.dp, if (mine) 18.dp else 4.dp))
+            .background(if (mine) colors.primaryContainer else colors.surfaceVariant).padding(horizontal = 14.dp, vertical = 10.dp)) { content() }
+    }
+}
+
+private fun showKeyboard(et: EditText) {
+    et.requestFocus()
+    (et.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(et, 0)
+}
+
+/** The field asks for no learning, so nothing typed in the tour changes the user's words. */
+private fun tourField(context: Context) = EditText(context).apply {
+    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
+        InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_FULLSCREEN
+}
+
 /**
- * One lesson, done on the real keyboard: the practice of "Show me how", or a text in the field. The
- * field asks for no learning, so nothing typed here changes the user's words.
+ * One lesson: a friend's message, and the reply the user types on the real keys as the player of "Show me
+ * how" shows it ([TapSwipeWordStrip.teach]). The reply grows here with each stroke.
  */
 @Composable
 private fun LessonPage(lesson: Lesson, next: () -> Unit, back: () -> Unit) {
-    val context = LocalContext.current
+    // Holds the keyboard open. The player takes the strokes, so it stays empty and out of sight.
     var field by remember { mutableStateOf<EditText?>(null) }
-    var typed by remember { mutableStateOf("") }
-    val practiced = TapSwipeWordStrip.practiced.intValue
-    val rolled = TapSwipeWordStrip.rolled.intValue
-    val practicedBefore = remember(lesson) { practiced }
-    val rolledBefore = remember(lesson) { rolled }
-    val signs = useDataStoreValue(TapSwipeEnterFlickMapSetting).let { map ->
-        remember(map) { EnterFlicks.parse(map, EnterFlickCatalog.KNOWN_IDS).values.mapNotNull { EnterFlickCatalog.option(it)?.text } } }
-    /** Stays true once reached: typing on must not take the lesson away again. */
+    val now = TapSwipeWordStrip.lesson.value
+    val spaces = !useDataStoreValue(TapSwipeSpacelessSetting)
+    val signs = useDataStoreValue(TapSwipeEnterFlickMapSetting)
+    val steps = remember(lesson, spaces, signs) {
+        val sign = EnterFlicks.parse(signs, EnterFlickCatalog.KNOWN_IDS).let { map ->
+            EnterFlicks.SLOT_ORDER.withIndex().firstNotNullOfOrNull { (i, d) -> EnterFlickCatalog.option(map[d])?.text?.let { i to it } } }
+        lesson.steps(sign, spaces)
+    }
+    /** Stays true once reached: watching it again must not take it away. */
     var done by remember(lesson) { mutableStateOf(false) }
-    /** The field holds this lesson's text, not that of the lesson before. */
-    var ready by remember(lesson) { mutableStateOf(false) }
-    var hadWord by remember(lesson) { mutableStateOf(false) }
-    if (ready && !hadWord && typed.trim().length > 1) hadWord = true
-    if (ready && !done && when {
-            lesson.practice != null -> practiced > practicedBefore
-            lesson == Lesson.ROLL -> rolled > rolledBefore
-            lesson == Lesson.BACKSPACE -> hadWord && typed.isBlank()
-            lesson == Lesson.ENTER -> signs.any { it in typed }
-            else -> lesson.reached(typed)
-        }) done = true
-
+    var started by remember(lesson) { mutableStateOf(false) }
     var asked by remember(lesson) { mutableIntStateOf(0) }
-    LaunchedEffect(lesson, field, asked) {
+    if (started && now?.phase == TapSwipeWordStrip.Phase.DONE) done = true
+    LaunchedEffect(steps, field, asked) {
         val et = field ?: return@LaunchedEffect
-        TapSwipeWordStrip.endPractice()
-        if (asked == 0) {
-            et.setText(lesson.start)
-            et.setSelection(et.length())
-            ready = true
-        }
+        started = false
+        TapSwipeWordStrip.endLesson()
         // The window takes its focus after the first frame; an earlier request is dropped.
         delay(300)
-        et.requestFocus()
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(et, 0)
-        val word = lesson.practice ?: return@LaunchedEffect
+        showKeyboard(et)
         for (i in 0 until 50) {
             if (KeyboardSwitcher.getInstance().mainKeyboardView?.isShown == true) break
             delay(100)
         }
         delay(400)
-        TapSwipeWordStrip.practice(word)
+        TapSwipeWordStrip.teach(steps)
+        started = true
     }
-    DisposableEffect(Unit) { onDispose { TapSwipeWordStrip.endPractice() } }
+    DisposableEffect(Unit) { onDispose { TapSwipeWordStrip.endLesson() } }
 
-    val ink = MaterialTheme.colorScheme.onSurface
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Title(titleOf(lesson))
-        if (done) Text("✓", style = Typography.Heading.Medium, color = MaterialTheme.colorScheme.primary)
-    }
+    val colors = MaterialTheme.colorScheme
+    Title(titleOf(lesson))
     Body(stringResource(textOf(lesson)))
-    lesson.prompt?.let {
-        Text(it, style = Typography.Heading.Medium, modifier = Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(12.dp))
+    Bubble(mine = false) { Text(lesson.said, style = Typography.Body.RegularMl, color = colors.onSurfaceVariant) }
+    val goal = steps.last().after
+    val shown = now?.text ?: steps.first().before
+    // The rest of the reply waits in grey, unless the text went another way (a slip to take back).
+    val rest = if (goal.startsWith(shown)) goal.drop(shown.length) else ""
+    Bubble(mine = true) {
+        Text(buildAnnotatedString {
+            append(shown)
+            withStyle(SpanStyle(color = colors.onPrimaryContainer.copy(alpha = 0.35f))) { append(rest) }
+        }, style = Typography.Heading.Medium, color = colors.onPrimaryContainer)
     }
-    AndroidView(factory = { ctx ->
-        EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_FULLSCREEN
-            maxLines = 1
-            setTextColor(ink.toArgb())
-            doAfterTextChanged { typed = it?.toString() ?: "" }
-            field = this
-        }
-    }, modifier = Modifier.fillMaxWidth())
+    val phase = if (started) now?.phase else TapSwipeWordStrip.Phase.WATCH
+    Text(stringResource(when (phase) {
+        TapSwipeWordStrip.Phase.WATCH -> R.string.tapswipe_how_watch
+        TapSwipeWordStrip.Phase.TRY -> R.string.tapswipe_how_your_turn
+        TapSwipeWordStrip.Phase.AGAIN -> R.string.tapswipe_how_again
+        TapSwipeWordStrip.Phase.DONE -> R.string.tapswipe_lesson_right
+        null -> R.string.tapswipe_lesson_closed
+    }), style = Typography.Heading.Medium, color = if (phase == TapSwipeWordStrip.Phase.WATCH) colors.onSurface else colors.primary)
+    // Two lines at least, so the buttons stay in place from step to step.
+    Text(if (phase == TapSwipeWordStrip.Phase.DONE || phase == null) "" else hintOf(now?.step ?: steps.first()),
+        style = Typography.Body.RegularMl, minLines = 2)
     Buttons(done, next, back) {
-        if (lesson.practice != null) TextButton(onClick = { asked++ }) { Text(stringResource(R.string.tapswipe_tutorial_show)) }
+        TextButton(onClick = { asked++ }) { Text(stringResource(R.string.tapswipe_tutorial_show)) }
     }
+    AndroidView(factory = { ctx -> tourField(ctx).apply { isCursorVisible = false; background = null; field = this } },
+        modifier = Modifier.size(1.dp).alpha(0f))
+}
+
+/** The last page: the user types a reply of their own, with nothing shown. */
+@Composable
+private fun FreePage(next: () -> Unit, back: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var field by remember { mutableStateOf<EditText?>(null) }
+    LaunchedEffect(field) { field?.let { delay(300); showKeyboard(it) } }
+    Title(R.string.tapswipe_free_title)
+    Body(stringResource(R.string.tapswipe_free_text))
+    Bubble(mine = false) { Text(TapSwipeTour.LAST_SAID, style = Typography.Body.RegularMl, color = colors.onSurfaceVariant) }
+    val ink = colors.onPrimaryContainer.toArgb()
+    Bubble(mine = true) {
+        AndroidView(factory = { ctx -> tourField(ctx).apply {
+            background = null
+            textSize = 20f
+            setHint(R.string.tapswipe_free_hint)
+            field = this
+        } }, update = { it.setTextColor(ink); it.setHintTextColor(ink and 0xFFFFFF or 0x66000000) }, modifier = Modifier.fillMaxWidth())
+    }
+    Buttons(done = true, next, back)
 }

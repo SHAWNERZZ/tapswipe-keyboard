@@ -97,7 +97,8 @@ fun RowScope.WordStrip(state: TapSwipeWordStrip.State, feedback: () -> Unit) {
             WordChip(chip, chips.lastIndex - i == state.cursor && extra == 0,
                 { up -> TapSwipeWordStrip.roll(chip, up).also { if (it) feedback() } },
                 { TapSwipeWordStrip.tap(chip); feedback() },
-                { TapSwipeWordStrip.openMenu(chip); feedback() })
+                { TapSwipeWordStrip.openMenu(chip); feedback() },
+                shown = i == 0 && TapSwipeWordStrip.lesson.value?.step?.ring != null)
         }
     }
 }
@@ -105,7 +106,8 @@ fun RowScope.WordStrip(state: TapSwipeWordStrip.State, feedback: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
-                     onRoll: (up: Boolean) -> Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+                     onRoll: (up: Boolean) -> Boolean, onTap: () -> Unit, onHold: () -> Unit,
+                     /** The tour shows a swipe on this word. */ shown: Boolean = false) {
     val colors = LocalKeyboardScheme.current
     val row = with(LocalDensity.current) { RowHeight.toPx() }
     // Set directly, never from a coroutine: a late update from the finger used to cancel the slide back,
@@ -136,12 +138,15 @@ private fun WordChip(chip: TapSwipeWordHistory.Chip, current: Boolean,
         .drawWithContent {
             drawContent()
             // These words would become one: the Peck reading beside them replaces them all.
+            val finger = TapSwipeWordStrip.rollFinger.floatValue
+            if (shown && finger >= 0f) drawCircle(colors.primary.copy(alpha = 0.55f), 11.dp.toPx(),
+                Offset(size.width - 12.dp.toPx(), size.height / 2 + row * (0.8f - 1.6f * finger)))
             if (chip.covered) drawRect(colors.primary, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()))
         }
         .padding(horizontal = 8.dp)
         .clipToBounds()
     ) {
-        val at = { k: Int -> Modifier.offset { IntOffset(0, (k * row + y).roundToInt()) } }
+        val at = { k: Int -> Modifier.offset { IntOffset(0, (k * row + y - if (shown) row * TapSwipeWordStrip.rollShift.floatValue else 0f).roundToInt()) } }
         val dim = colors.onSurfaceVariant.copy(alpha = 0.7f)
         Reading(chip.above, chip.abovePeck, 14, dim, at(-1))
         Reading(chip.text, chip.peck, 18, if (current) colors.primary else colors.onSurface, at(0))

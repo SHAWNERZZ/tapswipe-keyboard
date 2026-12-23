@@ -1212,5 +1212,17 @@ is and why to turn it on. Yes turns it on and starts its lessons. No skips them.
 - The lessons run on the real keyboard in a field that asks for no learning. Rejected: a drawn keyboard. It
   would not teach the real keys.
 - Master Mode is asked last and not recommended: a beginner needs the letters.
-- The backspace lesson lets the user type a word first. In a word the keyboard did not just type,
-  backspace takes one letter, so a ready-made text taught the wrong thing.
+
+## 2026-12-22. The lessons play and check every step
+
+The user found the first lessons too much like filling in text boxes, and the practice left its box empty.
+Now each lesson is a reply in a chat. The player of "Show me how" plays it on the keys, then the user does
+the same, and the reply grows on the page. `TapSwipeScript` has the steps: words, and also Shift, the
+space bar, backspace, the comma pull, the enter key swipes and a roll on the strip.
+
+- Rejected: typing for real in each lesson. The keyboard may read another word, and a beginner cannot tell
+  their slip from the keyboard's. The last page is free typing for real.
+- A wrong key starts only that word or press again, not the whole reply.
+- The examples are everyday replies ("Party", "Nice", "On Friday"). Rejected: the words of our tests
+  ("chorizo", "zorbo").
+- The strip shows the lesson's words and takes the roll itself, so no learned word can change the example.

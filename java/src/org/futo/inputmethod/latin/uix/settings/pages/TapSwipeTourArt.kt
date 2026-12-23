@@ -136,30 +136,30 @@ private class Art(val d: DrawScope, val measurer: TextMeasurer, val t: Float, va
         with(d) { drawCircle(color.copy(alpha = 1 - p), (10 + 16 * p).dp.toPx(), at, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
     }
 
-    /** "this": a swipe over t, h, i, then a tap on s. */
+    /** "party": a tap on p, then a swipe over a, r, t, y. */
     private fun mode() {
         keys()
-        swipe("thi", part(t, 0.1f, 0.42f), Right)
-        tap(center('s'), part(t, 0.45f, 0.62f), Left)
-        say(if (t < 0.15f) "" else if (t < 0.28f) "t" else if (t < 0.42f) "th" else if (t < 0.5f) "thi" else "this")
+        tap(center('p'), part(t, 0.08f, 0.26f), Right)
+        swipe("arty", part(t, 0.24f, 0.62f), Left)
+        say(if (t < 0.12f) "" else if (t < 0.26f) "p" else if (t < 0.38f) "pa" else if (t < 0.44f) "par" else if (t < 0.6f) "part" else "party")
     }
 
     /** The word's strokes stay; backspace takes the newest. */
     private fun trails() {
         keys()
         val gone = t > 0.78f
-        swipe("thi", part(t, 0.05f, 0.3f), Right, if (t < 0.4f || gone) 0.85f else 0.4f)
-        if (t > 0.38f && !gone) finger(center('s'), Left)
-        tap(center('s'), part(t, 0.36f, 0.5f), Left)
+        // "nice": n-i, then c-e.
+        swipe("ni", part(t, 0.05f, 0.22f), Right, if (t < 0.3f || gone) 0.85f else 0.4f)
+        if (!gone) swipe("ce", part(t, 0.3f, 0.48f), Left)
         val back = Offset(9.25f * kw, top + 2.5f * kh)
         box(back, 1.5f * kw, kh); text("⌫", back, 14f)
         tap(back, part(t, 0.68f, 0.82f), accent)
-        say(if (t < 0.3f) "" else if (t < 0.4f || gone) "thi" else "this")
+        say(if (t < 0.08f) "" else if (t < 0.2f) "n" else if (t < 0.34f || gone) "ni" else if (t < 0.46f) "nic" else "nice")
     }
 
     /** Letters run on with no spaces, then the words come apart. */
     private fun spaceless() = with(d) {
-        val words = listOf("this", "is", "what", "we", "want")
+        val words = listOf("see", "you", "on", "friday")
         val style = TextStyle(color = ink, fontSize = 22.dp.toSp(), fontWeight = FontWeight.Medium)
         val shown = (part(t, 0.02f, 0.5f) * words.sumOf { it.length }).toInt()
         val apart = part(t, 0.55f, 0.75f)
@@ -190,12 +190,12 @@ private class Art(val d: DrawScope, val measurer: TextMeasurer, val t: Float, va
         val row = h / 3
         val y = size.height / 2
         drawRoundRect(key, Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(10.dp.toPx()))
-        text("we", Offset(size.width * 0.2f, y), 20f)
-        text("like", Offset(size.width * 0.45f, y), 20f)
+        text("see", Offset(size.width * 0.2f, y), 20f)
+        text("you", Offset(size.width * 0.45f, y), 20f)
         val x = size.width * 0.75f
         val turn = part(t, 0.3f, 0.5f)
         clipRect(top = y - h / 2, bottom = y + h / 2) {
-            listOf("thus", "this", "that", "the").forEachIndexed { i, w ->
+            listOf("sun", "son", "soon", "sing").forEachIndexed { i, w ->
                 val at = (i - 1) - turn
                 val near = (1 - kotlin.math.abs(at)).coerceIn(0f, 1f)
                 text(w, Offset(x, y + at * row), 14f + 6f * near, if (near > 0.5f) accent else ink.copy(alpha = 0.45f),
@@ -211,8 +211,8 @@ private class Art(val d: DrawScope, val measurer: TextMeasurer, val t: Float, va
         box(c, kw * 1.8f, kh * 1.4f); text("⌫", c, 20f)
         val up = part(t, 0.25f, 0.45f)
         val gone = part(t, 0.4f, 0.5f)
-        text("we like", Offset(size.width * 0.27f, size.height * 0.3f), 22f, ink, FontWeight.Medium)
-        if (gone < 1f) text("chocolate", Offset(size.width * 0.63f, size.height * (0.3f - 0.15f * gone)), 22f,
+        text("see you", Offset(size.width * 0.27f, size.height * 0.3f), 22f, ink, FontWeight.Medium)
+        if (gone < 1f) text("maybe", Offset(size.width * 0.57f, size.height * (0.3f - 0.15f * gone)), 22f,
             ink.copy(alpha = 1 - gone), FontWeight.Medium)
         if (t in 0.12f..0.6f) {
             val at = c - Offset(0f, size.height * 0.42f * up)
@@ -240,7 +240,7 @@ private class Art(val d: DrawScope, val measurer: TextMeasurer, val t: Float, va
         val c = Offset(9.75f * kw, top + 1.5f * kh)
         if (grow > 0f) { box(c, 0.5f * kw * grow, kh, accent); text("'", c, 15f, key.copy(alpha = grow), FontWeight.Bold) }
         tap(c, part(t, 0.45f, 0.62f), Right)
-        say(if (t < 0.5f) "Rose" else if (t < 0.65f) "Rose'" else "Rose's")
+        say(if (t < 0.5f) "let" else if (t < 0.65f) "let'" else "let's")
     }
 
     /** Swipes off the enter key: four with a sign, four for the user to fill. */

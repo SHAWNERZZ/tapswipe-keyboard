@@ -3,6 +3,7 @@ package org.futo.inputmethod.latin.uix
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,7 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,13 +64,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.futo.inputmethod.keyboard.Key
 import org.futo.inputmethod.keyboard.KeyboardSwitcher
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.TapSwipeMasterModeSetting
+import org.futo.inputmethod.latin.common.Constants
+import org.futo.inputmethod.latin.tapswipe.EnterFlicks
 import org.futo.inputmethod.latin.tapswipe.TapSwipeDebug
 import org.futo.inputmethod.latin.tapswipe.TapSwipeHowTo
 import org.futo.inputmethod.latin.tapswipe.TapSwipePractice
+import org.futo.inputmethod.latin.tapswipe.TapSwipeScript
 import org.futo.inputmethod.latin.tapswipe.TapSwipeWordStrip
 import org.futo.inputmethod.latin.tapswipe.TapSwipeWordVotes
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -80,7 +89,7 @@ fun BoxScope.WordMenu(feedback: () -> Unit) {
     val menu = TapSwipeWordStrip.menu.value ?: return
     val scrim = Modifier.matchParentSize()
         .clickable(remember { MutableInteractionSource() }, indication = null) { TapSwipeWordStrip.closeMenu() }
-    if (menu.demo) return HowTo(menu.word, feedback)
+    if (menu.demo) return HowTo(menu, feedback)
     Box(scrim.background(Color.Black.copy(alpha = 0.5f)))
     val colors = LocalKeyboardScheme.current
     // Its own box, so a card taller than a small keyboard scrolls and does not push the keyboard up.
@@ -190,73 +199,138 @@ private val LeftThumb = Color(0xFF5CC8FF)
 private val RightThumb = Color(0xFFFFB454)
 
 /**
- * Plays [word] on the keys, one color per thumb, then waits for the user to type it the same way. When the
- * user pauses, the next key shows. A right try closes the menu; Cancel goes back to it. The strokes
- * go to [TapSwipePractice], not to the keyboard, so the text stays as it is.
+ * Plays a word, or the steps of a lesson, on the keys, one color per thumb, then waits for the user to do it
+ * the same way. When the user pauses, the next key shows. The strokes go to [TapSwipePractice], not to the
+ * keyboard, so the text stays as it is. In the word menu a right try closes the menu and Cancel goes back
+ * to it. In a lesson the tour's page has the words and buttons ([TapSwipeWordStrip.lesson]).
  */
 @Composable
-private fun BoxScope.HowTo(word: String, feedback: () -> Unit) {
+private fun BoxScope.HowTo(menu: TapSwipeWordStrip.Menu, feedback: () -> Unit) {
     val colors = LocalKeyboardScheme.current
+    val lesson = menu.lesson
     var origin by remember { mutableStateOf<Offset?>(null) }
-    val layout = remember(origin) { origin?.let { keyLayout(it) } }
-    val strokes = remember(word, layout) { TapSwipeHowTo.strokes(word.lowercase().filter { layout?.centers?.containsKey(it) == true }) }
-    val practice = remember(strokes) { layout?.let { l -> TapSwipePractice(strokes,
-        l.centers.mapValues { (_, c) -> TapSwipePractice.Point(c.x, c.y) }, l.keyWidth, l.keyHeight) } }
-    /** Counts the changes in [practice], which is no Compose state. */
-    var touched by remember(strokes) { mutableIntStateOf(0) }
-    var watching by remember(strokes) { mutableStateOf(true) }
-    var round by remember(strokes) { mutableIntStateOf(0) }
+    val layout = remember(origin, lesson) { origin?.let { keyLayout(it) } }
+    val steps = remember(menu.word, lesson, layout) {
+        val on = layout?.centers ?: return@remember emptyList()
+        // Without the step's keys (another layout, the symbols page) there is nothing to show.
+        (lesson ?: menu.word.lowercase().filter { it in on }.let { listOf(TapSwipeScript.Step(TapSwipeHowTo.strokes(it), "", it, isWord = true)) })
+            .filter { s -> s.ring != null || s.strokes.isNotEmpty() && s.strokes.all { it.keys.all(on::containsKey) } }
+    }
+    var round by remember(steps) { mutableIntStateOf(0) }
+    val practices = remember(steps, round) { steps.map { TapSwipePractice(it.strokes, layout!!.centers, layout.keyWidth, layout.keyHeight) } }
+    var stepAt by remember(steps, round) { mutableIntStateOf(0) }
+    var watching by remember(steps, round) { mutableStateOf(true) }
+    var done by remember(steps, round) { mutableStateOf(false) }
+    /** Counts the changes in the practice, which is no Compose state. */
+    var touched by remember(steps, round) { mutableIntStateOf(0) }
     /** The demo's time, in letters: letter 0 is reached at 0. */
     val time = remember { Animatable(-1f) }
     /** The hint for the next key, 0 to 1. */
     val hint = remember { Animatable(0f) }
-    val done = remember(touched, practice) { practice?.isDone == true && strokes.isNotEmpty() }
-    LaunchedEffect(strokes, round) {
-        if (layout == null) return@LaunchedEffect
-        // No letters of the word on these keys (the symbols page).
-        if (strokes.isEmpty()) return@LaunchedEffect TapSwipeWordStrip.endHow()
-        if (TapSwipeDebug.logText) Log.d("TapSwipeWordStrip", "how " + strokes.joinToString(" ") { it.keys + ":" + it.at.joinToString(",") })
-        val end = strokes.maxOf { it.at.last() }
+    val step = steps.getOrNull(stepAt)
+    val strokes = step?.strokes ?: emptyList()
+    val practice = practices.getOrNull(stepAt)
+    fun goOn() { if (stepAt < steps.lastIndex) stepAt++ else done = true }
+    LaunchedEffect(steps, round, watching) {
+        if (layout == null || !watching) return@LaunchedEffect
+        if (steps.isEmpty()) return@LaunchedEffect TapSwipeWordStrip.endHow()
+        if (TapSwipeDebug.logText && lesson == null) Log.d("TapSwipeWordStrip", "how " + strokes.joinToString(" ") { it.keys + ":" + it.at.joinToString(",") })
+        TapSwipeWordStrip.ringAt.intValue = 1
         time.snapTo(-1f)
         delay(300)
-        time.snapTo(0f)
-        time.animateTo(end + 0.5f, tween(450 * end + 225, easing = LinearEasing))
+        for (i in steps.indices) {
+            time.snapTo(-1f)
+            stepAt = i
+            val s = steps[i]
+            if (s.ring != null) {
+                delay(500)
+                animate(0f, 1f, animationSpec = tween(900)) { v, _ ->
+                    TapSwipeWordStrip.rollFinger.floatValue = v
+                    TapSwipeWordStrip.rollShift.floatValue = ((v - 0.3f) / 0.5f).coerceIn(0f, 1f)
+                }
+                TapSwipeWordStrip.rollFinger.floatValue = -1f
+                TapSwipeWordStrip.ringAt.intValue = s.ring.lastIndex
+                TapSwipeWordStrip.rollShift.floatValue = 0f
+            } else {
+                val end = s.strokes.maxOf { it.at.last() }
+                time.snapTo(0f)
+                time.animateTo(end + 0.5f, tween(450 * end + 225, easing = LinearEasing))
+                // A press shows as long as a letter; words follow each other quickly, as in typing.
+                if (!s.isWord) delay(300)
+            }
+        }
         delay(700)
+        TapSwipeWordStrip.ringAt.intValue = 1
+        stepAt = 0
         watching = false
     }
-    LaunchedEffect(touched, watching, done) {
+    DisposableEffect(watching) { onDispose { TapSwipeWordStrip.rollFinger.floatValue = -1f; TapSwipeWordStrip.rollShift.floatValue = 0f } }
+    LaunchedEffect(touched, watching, done, stepAt) {
         hint.snapTo(0f)
+        TapSwipeWordStrip.rollFinger.floatValue = if (watching) TapSwipeWordStrip.rollFinger.floatValue else -1f
         if (watching || done) return@LaunchedEffect
         delay(500)
         while (true) {
-            hint.animateTo(1f, tween(900, easing = LinearEasing))
+            if (step?.ring != null) animate(0f, 1f, animationSpec = tween(900)) { v, _ -> TapSwipeWordStrip.rollFinger.floatValue = v }
+            else hint.animateTo(1f, tween(900, easing = LinearEasing))
+            TapSwipeWordStrip.rollFinger.floatValue = -1f
             delay(150)
             hint.snapTo(0f)
         }
     }
-    val mistakes = remember(touched, practice) { practice?.mistakes ?: 0 }
+    val rolledTo = TapSwipeWordStrip.ringAt.intValue
+    LaunchedEffect(rolledTo, stepAt, watching) {
+        if (!watching && !done && step?.ring != null && rolledTo == step.ring.lastIndex) goOn()
+    }
+    val mistakes = remember(touched, stepAt, practices) { practices.sumOf { it.mistakes } }
     LaunchedEffect(done) {
         if (!done) return@LaunchedEffect
         if (TapSwipeDebug.logText) Log.d("TapSwipeWordStrip", "practice done, $mistakes mistakes")
         feedback()
+        if (lesson != null) return@LaunchedEffect
         delay(700)
         TapSwipeWordStrip.finishHow()
     }
+    if (lesson != null && step != null) {
+        val shownKeys by remember(steps) { derivedStateOf { floor(time.value).toInt() + 1 } }
+        // Read here, so each touch counts again.
+        val typed = if (watching) shownKeys else if (touched >= 0) practice!!.next else 0
+        val text = if (step.ring != null) step.before.dropLast(step.ring[1].length) + step.ring[rolledTo] else step.text(typed)
+        val phase = when {
+            done -> TapSwipeWordStrip.Phase.DONE
+            watching -> TapSwipeWordStrip.Phase.WATCH
+            practice!!.mistakes > 0 && practice.next == 0 -> TapSwipeWordStrip.Phase.AGAIN
+            else -> TapSwipeWordStrip.Phase.TRY
+        }
+        LaunchedEffect(step, text, phase, rolledTo) { TapSwipeWordStrip.showLesson(TapSwipeWordStrip.Lesson(step, text, phase)) }
+        LaunchedEffect(stepAt, watching, done) {
+            // For the emulator tests: where the thumbs must go, on the screen, and when.
+            if (TapSwipeDebug.logText && !watching && !done) Log.d("TapSwipeWordStrip", "try $stepAt " + if (step.ring != null) "roll" else
+                strokes.joinToString(" ") { s -> s.keys.indices.joinToString(";") { k -> layout!!.centers.getValue(s.keys[k]).let { p ->
+                    "${(p.x + origin!!.x).roundToInt()},${(p.y + origin!!.y).roundToInt()},${s.at[k]}" } } })
+        }
+    }
+    val lettersHidden = remember { DataStoreHelper.getSetting(TapSwipeMasterModeSetting) }
     val measurer = rememberTextMeasurer()
     val letter = suggestionStyleAlternative.copy(color = colors.onSurface).withCustomFont()
     val nowFeedback by rememberUpdatedState(feedback)
+    val now by rememberUpdatedState(practices)
     Canvas(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f))
         .onGloballyPositioned { origin = it.positionOnScreen() }
-        .pointerInput(practice) {
+        .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) for (c in awaitPointerEvent().changes) {
                     c.consume()
-                    val p = practice ?: continue
-                    if (p.isDone) continue
                     val id = c.id.value
-                    if (c.changedToDownIgnoreConsumed()) {
+                    if (c.changedToDownIgnoreConsumed() && watching && now.isNotEmpty()) {
                         // Who starts typing has seen enough of the demo.
                         watching = false
+                        stepAt = 0
+                        TapSwipeWordStrip.ringAt.intValue = 1
+                    }
+                    val p = now.getOrNull(stepAt) ?: continue
+                    if (done || steps[stepAt].ring != null) continue
+                    if (c.changedToDownIgnoreConsumed()) {
                         nowFeedback()
                         p.down(id, c.position.x, c.position.y)
                     } else if (c.previousPressed) {
@@ -265,16 +339,20 @@ private fun BoxScope.HowTo(word: String, feedback: () -> Unit) {
                         if (!c.pressed) p.up(id)
                     }
                     touched++
+                    if (p.isDone) goOn()
                 }
             }
         }
     ) {
         val centers = layout?.centers ?: return@Canvas
+        // The places beside the keys may lie outside the keyboard.
+        val edge = 12.dp.toPx()
+        fun at(c: Char) = centers.getValue(c).let { Offset(it.x.coerceIn(edge, size.width - edge), it.y.coerceIn(edge, size.height - edge)) }
         // Read here, so each touch draws again.
         val typing = touched >= 0 && !watching
         for ((i, s) in strokes.withIndex()) {
             val color = if (s.left) LeftThumb else RightThumb
-            val points = s.keys.map { centers.getValue(it) }
+            val points = s.keys.map { at(it) }
             if (typing) drawStroke(points, points.size.toFloat(), color.copy(alpha = 0.22f))
             drawStroke(points, if (typing) practice!!.typed(i) else s.shownAt(time.value), color.copy(alpha = 0.7f))
         }
@@ -282,16 +360,18 @@ private fun BoxScope.HowTo(word: String, feedback: () -> Unit) {
         if (typing && !done && hint.value > 0f) strokes.find { next in it.at }?.let { s ->
             val k = s.at.indexOf(next)
             val color = if (s.left) LeftThumb else RightThumb
-            val to = centers.getValue(s.keys[k])
+            val to = at(s.keys[k])
             if (k == 0) drawCircle(color, (12 + 14 * hint.value).dp.toPx(), to, alpha = 1f - hint.value * 0.8f, style = Stroke(3.dp.toPx()))
-            else drawCircle(color, 9.dp.toPx(), lane(centers.getValue(s.keys[k - 1]), to).let { (a, b) -> a + (b - a) * hint.value })
+            else drawCircle(color, 9.dp.toPx(), lane(at(s.keys[k - 1]), to).let { (a, b) -> a + (b - a) * hint.value })
         }
-        // The letters may be hidden (Master Mode): the ones in the word show over the strokes.
-        for (c in strokes.flatMap { it.keys.toList() }.distinct()) centers[c]?.let { p ->
+        // Hidden letters (Master Mode): the ones in the word show over the strokes.
+        if (lettersHidden) for (c in strokes.flatMap { it.keys.toList() }.distinct()) if (c.isLetter() || c == '\'') at(c).let { p ->
             val t = measurer.measure(c.toString(), letter)
             drawText(t, topLeft = p - Offset(t.size.width / 2f, t.size.height / 2f))
         }
     }
+    // The tour's page says it instead, so the bottom keys stay in view.
+    if (lesson != null) return
     Row(Modifier.align(Alignment.BottomCenter).padding(6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
         .background(colors.keyboardSurfaceDim).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 5.dp)) {
@@ -303,8 +383,7 @@ private fun BoxScope.HowTo(word: String, feedback: () -> Unit) {
             }), 14, if (done) colors.primary else colors.onSurface)
             Label(TapSwipeHowTo.describe(strokes), 12, colors.onSurfaceVariant)
         }
-        if (!watching && !done) TextButton(stringResource(R.string.tapswipe_how_replay), "replay") {
-            practice?.restart(); touched++; watching = true; round++ }
+        if (!watching && !done) TextButton(stringResource(R.string.tapswipe_how_replay), "replay") { round++ }
         if (!done) TextButton(stringResource(R.string.tapswipe_how_cancel), "cancel") { TapSwipeWordStrip.endHow() }
     }
 }
@@ -356,16 +435,33 @@ private fun DrawScope.drawStroke(points: List<Offset>, shown: Float, color: Colo
     drawPath(arrows, Color.White.copy(alpha = color.alpha), style = Stroke(2.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-private class KeyLayout(val centers: Map<Char, Offset>, val keyWidth: Float, val keyHeight: Float)
+private class KeyLayout(val centers: Map<Char, TapSwipePractice.Point>, val keyWidth: Float, val keyHeight: Float)
 
-/** The middle of each letter key on the screen, from [origin], and the size of a key. */
+/** The middle of each letter key on the screen, from [origin], the other keys and places of [TapSwipeScript], and the size of a key. */
 private fun keyLayout(origin: Offset): KeyLayout? {
     val view = KeyboardSwitcher.getInstance().mainKeyboardView ?: return null
-    val keys = view.keyboard?.sortedKeys?.filter { it.code > 32 } ?: return null
+    val keys = view.keyboard?.sortedKeys ?: return null
     val size = keys.firstOrNull { Character.isLetter(it.code) } ?: return KeyLayout(emptyMap(), 1f, 1f)
-    val at = IntArray(2).also { view.getLocationOnScreen(it) }
-    return KeyLayout(keys.associate {
-        Character.toLowerCase(it.code.toChar()) to Offset(at[0] + view.paddingLeft + it.x + it.width / 2f - origin.x,
-            at[1] + view.paddingTop + it.y + it.height / 2f - origin.y)
-    }, size.width.toFloat(), size.height.toFloat())
+    val w = size.width.toFloat()
+    val h = size.height.toFloat()
+    val screen = IntArray(2).also { view.getLocationOnScreen(it) }
+    val all = HashMap<Char, TapSwipePractice.Point>()
+    fun place(k: Key) = TapSwipePractice.Point(screen[0] + view.paddingLeft + k.x + k.width / 2f - origin.x,
+        screen[1] + view.paddingTop + k.y + k.height / 2f - origin.y, maxOf(0f, (k.width - w) / 2))
+    keys.filter { it.code > 32 }.forEach { all[Character.toLowerCase(it.code.toChar())] = place(it).copy(slack = 0f) }
+    fun key(code: Int, name: Char) = keys.firstOrNull { it.code == code }?.let { k -> place(k).also { all[name] = it } }
+    key(Constants.CODE_SHIFT, TapSwipeScript.SHIFT)
+    key(Constants.CODE_DELETE, TapSwipeScript.DELETE)?.let { all[TapSwipeScript.DELETE_UP] = it.copy(y = it.y - h) }
+    key(Constants.CODE_SPACE, TapSwipeScript.SPACE)?.let { space ->
+        all[TapSwipeScript.SPACE_DOWN] = space.copy(y = space.y + h)
+        all['c']?.let { c -> all[TapSwipeScript.COMMA_END] = c.copy(y = space.y, slack = w / 2) }
+    }
+    key(Constants.CODE_ENTER, TapSwipeScript.ENTER)?.let { enter ->
+        EnterFlicks.SLOT_ORDER.forEachIndexed { i, d ->
+            val across = if ("East" in d.name) 1 else if ("West" in d.name) -1 else 0
+            val down = if ("South" in d.name) 1 else if ("North" in d.name) -1 else 0
+            all[TapSwipeScript.enterOut(i)] = TapSwipePractice.Point(enter.x + across * (enter.slack + w), enter.y + down * h, if (across == 0) enter.slack else 0f)
+        }
+    }
+    return KeyLayout(all, w, h)
 }
