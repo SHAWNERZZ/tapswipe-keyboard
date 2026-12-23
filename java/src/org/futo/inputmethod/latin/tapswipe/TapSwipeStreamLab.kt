@@ -107,6 +107,7 @@ object TapSwipeStreamLab {
             val out = run(JSONObject(File(dir, "in.json").readText()))
             File(dir, "out.json").writeText(out.toString())
         } catch (t: Throwable) {
+            TapSwipeWordVotes.lab = null
             Log.e(TAG, "stream lab failed", t)
             File(dir, "out.json").writeText(JSONObject().put("error", t.toString()).toString())
         }
@@ -216,6 +217,13 @@ object TapSwipeStreamLab {
         // The emulator's learned history is from simulator runs, not the user: off in the lab.
         val personal = TapSwipePersonal.source
         if (!tune.optBoolean("personal", false)) TapSwipePersonal.source = null
+        // Presses of More and Less in the word menu, as word: steps. No history goes with them.
+        TapSwipeWordVotes.lab = tune.optJSONObject("votes")?.let { v -> v.keys().asSequence().associateWith { v.getInt(it) } } ?: emptyMap()
+        if (TapSwipeWordVotes.lab!!.isNotEmpty() && TapSwipePersonal.source == null)
+            TapSwipePersonal.source = object : TapSwipePersonal.Source {
+                override fun wordCount(word: String) = 0
+                override fun pairCount(prev: String, word: String) = 0
+            }
         TapSwipePersonal.PAIR_WEIGHT = tune.optDouble("pairWeight", 3.0).toFloat()
         SwipeDecoderDictionary.SCORING_LEARNED = tune.optBoolean("scoringLearned", true)
 
@@ -509,6 +517,7 @@ object TapSwipeStreamLab {
                 .put("chunks", outChunks))
         }
         TapSwipePersonal.source = personal
+        TapSwipeWordVotes.lab = null
         return JSONObject().put("attempts", outAttempts).put("tune", JSONObject()
             .put("wordCost", TapSwipeStreamSearch.WORD_COST.toDouble())
             .put("skipTapCost", TapSwipeStreamSearch.SKIP_TAP_COST.toDouble())

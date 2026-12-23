@@ -30,6 +30,8 @@ Each case is a list of steps:
               b=close taps beside the menu
     p=ok      type the word as "Show me how" shows it; p=lift lifts too early in its first swipe
     ,         the comma gesture: a slide from v to the space bar
+    s=-300    slide on the space bar, 300 pixels to the left; s=-300/200 takes 200 ms, not 800;
+              S=-300 holds still for 0.7 s first
 
 The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
 
@@ -162,6 +164,9 @@ STRIP_CASES = [
     ("tap then back", "this is test t=is t=test now", "This is test now"),
     ("tap then delete", "this is test t=is <", "This i test"),
     ("tap then roll", "this is a test t=is u=test u=* u=* not", "This is not a test"),
+    # The strip keeps the words when the cursor slides back over them.
+    ("slide finished", "we will meet at the park today _ s=-300", None, {"laststrip": "park"}),
+    ("slide far", "we will meet at the park today and then we can get some food with all of them _ s=-440 s=-440 s=-440 s=-440", None, {"laststrip": "food"}),
 ]
 
 PKG = "org.futo.inputmethod.latin.unstable"
@@ -314,7 +319,7 @@ def main():
                 except RuntimeError:
                     rolled = rolled.split()[-1]
                 continue
-            if w in ("<", "<h", "_", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=")):
+            if w in ("<", "<h", "_", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=", "s=", "S=")):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
             if w == "<":
@@ -336,6 +341,13 @@ def main():
                 c, sp = L.key_for("v"), L.key_for(" ")
                 play([finger.Stroke("swipe", "", [(i * 15, c.cx + (sp.cx - c.cx) * i / 10, c.cy + (sp.cy - c.cy) * i / 10)
                                                   for i in range(11)])], 1.5)
+                continue
+            if w[:2] in ("s=", "S="):
+                k, t0 = L.key_for(" "), 700 if w[0] == "S" else 0
+                dx, ms = (int(n) for n in (w[2:] + "/800").split("/")[:2])
+                x0 = k.cx - dx / 2
+                still = [(i * 50, x0, k.cy) for i in range(t0 // 50)]
+                play([finger.Stroke("swipe", "", still + [(t0 + i * ms / 40, x0 + dx * i / 40, k.cy) for i in range(41)])], 1.5)
                 continue
             if w == "_":
                 play([finger.space_tap(rng, L, p, 0)], 1.5)

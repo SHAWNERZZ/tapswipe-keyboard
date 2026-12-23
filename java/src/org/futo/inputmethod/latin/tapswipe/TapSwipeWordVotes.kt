@@ -31,7 +31,10 @@ object TapSwipeWordVotes {
         } catch (e: IllegalStateException) { /* Not unlocked yet. */ }
     }
 
-    fun steps(word: String): Int = steps[word.lowercase()] ?: 0
+    fun steps(word: String): Int = (lab ?: steps)[word.lowercase()] ?: 0
+
+    /** The stream lab's votes, in place of the user's while it runs. */
+    @Volatile internal var lab: Map<String, Int>? = null
 
     fun set(context: Context?, word: String, value: Int) {
         val w = word.lowercase()

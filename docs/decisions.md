@@ -1237,3 +1237,18 @@ and 2 of those end with a space.
 - Rejected: keeping them at every end of the words (punctuation, a cursor move). Most dropped taps in
   the recordings end that way, and some are stray touches.
 - Rejected: learning them, as a Peck pick does. A stray touch must not become a word.
+
+## 2026-12-23. One press of More or Less stays 1 point
+
+Measured with `stream_lab.py --votes`: More on every misread word of the recordings at once, or Less on
+every wrong word that appeared. Of 1045 words, 959 are right without votes.
+
+| Presses | More: right | fixed / broken | Less: right | fixed / broken |
+|---|---|---|---|---|
+| 1 | 963 | 6 / 1 | 968 | 11 / 1 |
+| 3 | 974 | 17 / 1 | 970 | 17 / 5 |
+| 6 | 973 | 24 / 8 | 965 | 21 / 14 |
+
+- Three presses win most of what votes can win. Past that, other words break. The rest of the misreads
+  are not a matter of points: the decoder does not offer the word, or the spaces are wrong.
+- Rejected: 2 or 3 points a press. The second press would already reach the range where words break.
