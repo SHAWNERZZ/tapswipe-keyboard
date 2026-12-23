@@ -436,8 +436,8 @@ def main() -> None:
 APK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                    "build", "outputs", "apk", "unstable", "debug", "tapswipe-keyboard-unstable-debug.apk")
 # Sets the keyboard's settings on the emulator. Kept outside the repository: it is built from the
-# user's private settings backup. Set TYPING_SIM_PREFS to another script to override.
-PREFS_SCRIPT = os.environ.get("TYPING_SIM_PREFS", "/root/.claude/jobs/a6f1364c/tmp/setpref.sh")
+# user's private settings backup. Set TYPING_SIM_PREFS to the script.
+PREFS_SCRIPT = os.environ.get("TYPING_SIM_PREFS", "")
 PREFS = "tapswipe_mode=true tapswipe_spaceless=true"
 
 

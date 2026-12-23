@@ -39,12 +39,13 @@ A case may end with checks beyond the text: "log" (lines the keyboard must log),
 
 Exit status 1 if any case fails.
 """
+import os
 import random
 import re
 import sys
 import time
 
-sys.path.insert(0, "/Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simlib import finger, replay  # noqa: E402
 from simlib.device import Device  # noqa: E402
 from simlib.runner import Session  # noqa: E402
@@ -100,6 +101,13 @@ CASES = [
      {"maxchoice": 20}),
     ("peck long after mixed", "we should get some +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !left",
      "We should get some chorizo"),
+    # The space bar keeps taps that read as no word, and does not teach them.
+    ("space keeps letter", "+x _ and", "X and", {"nolog": ["learn [X"]}),
+    ("space keeps letters", "+h +m@200 _ and", "Hm and"),
+    ("space keeps last letter", "plan _ +x _ and", "Plan x and"),
+    ("space keeps letter after word", "we like +x@900 _ and", "We like x and"),
+    ("space letter reopen", "plan _ +x _ < _ and", "Plan x and"),
+    ("space letter back", "+x _ < <", ""),
 ]
 
 # The word history strip (TapSwipeWordStrip). Three steps the same way come back to the start.

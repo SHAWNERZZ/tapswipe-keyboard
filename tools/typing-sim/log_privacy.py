@@ -4,11 +4,12 @@ Run with the emulator up and the current build installed: `pipenv run python log
 covers the typing the settings on the emulator select, so run it with spaceless typing on and off.
 Exit status 1 if any typed word, or a line per key press, reached the log.
 """
+import os
 import random
 import sys
 import time
 
-sys.path.insert(0, "/Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simlib import finger, replay  # noqa: E402
 from simlib.device import Device  # noqa: E402
 from simlib.runner import Session  # noqa: E402

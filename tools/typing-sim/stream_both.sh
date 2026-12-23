@@ -1,8 +1,9 @@
 # usage: stream_both.sh NAME [stream_lab args...]  -> accuracy over final attempts of both stream tests
-cd /Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim
+cd "$(dirname "$0")"
 n=$1; shift
-R1="/Documents/Notes/Typing Test/streamtest-20261129-210135-sentences.jsonl"
-R2="/Documents/Notes/Typing Test/streamtest-20261130-052133-Stream.jsonl"
+D="${TYPING_SIM_RECORDINGS:?Set it to the folder with the recordings}"
+R1="$D/streamtest-20261129-210135-sentences.jsonl"
+R2="$D/streamtest-20261130-052133-Stream.jsonl"
 pipenv run python stream_lab.py "$R1" --fix 7.1:send=tell "$@" --out runs/bo-a-$n > runs/bo-a-$n.txt 2>&1
 pipenv run python stream_lab.py "$R2" "$@" --out runs/bo-b-$n > runs/bo-b-$n.txt 2>&1
 python3 - "$n" <<'PY'

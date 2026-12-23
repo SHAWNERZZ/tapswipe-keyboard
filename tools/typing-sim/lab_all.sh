@@ -3,9 +3,9 @@
 # reads (--live 2, its word window). Args given here override them.
 # Scores the stream lab on every recording: the two stream tests (final attempts) and the
 # typing tests (first tries per sentence). Prints the total and the misses.
-cd /Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim
+cd "$(dirname "$0")"
 n=$1; shift
-D="/Documents/Notes/Typing Test"
+D="${TYPING_SIM_RECORDINGS:?Set it to the folder with the recordings}"
 # Warm-up: the first lab run after the emulator starts reads some words differently (a cold
 # decoder: "picked" for "could" on 2026-12-19). One sentence is enough.
 first=$(ls "$D"/streamtest-*.jsonl | head -1)

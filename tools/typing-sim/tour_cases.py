@@ -6,12 +6,13 @@ simulated thumbs, and checks that the lesson counts as done.
 
 The player logs where the thumbs must go. --shots keeps a picture of each finished lesson in runs/.
 """
+import os
 import random
 import subprocess
 import sys
 import time
 
-sys.path.insert(0, "/Documents/code-claude/mobile/tapswipe-keyboard/tools/typing-sim")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simlib import finger  # noqa: E402
 from simlib.device import Device  # noqa: E402
 from simlib.runner import Session  # noqa: E402

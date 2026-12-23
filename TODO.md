@@ -5,16 +5,12 @@ drop a task. Date each Done entry.
 
 ## Now
 
-1. **v0.10.0 waits for the user** (2026-12-22). Everything asked on 2026-12-21 is built: the word history
-   strip, one Peck choice, the tour (**Learn TapSwipe**). The user tries the tour, then says whether to release.
-   Ask before any push or release.
-   - With the release: `README.md` still describes v0.9.0 (auto spacing, the pin setting). Rewrite its setup and features.
+1. **v0.10.0 is ready to publish** (2026-12-22). The user approved the tour. The README, the release notes
+   and the space bar change are done. Left: the user's OK, then push `dev` and `tapswipe`, tag
+   `tapswipe-v0.10.0`, build, and create the GitHub release with the APK.
    - Open: check the size of one vote (1 point of score) against the recordings; does the settings
      export hold the votes (`tapswipe_word_votes`)?
    - Later: the strip follows the cursor when it slides on the space bar.
-
-Open question: should a space keep tapped letters that read as no word ("b", then space)? Now they
-are dropped as stray taps. Decide with the strip design.
 
 - **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
   first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->
@@ -108,6 +104,8 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: README rewritten for v0.10.0.
+- 2026-12-22: The space bar keeps tapped letters that read as no word ("b", then space).
 - 2026-12-22: Tour: the comma is pulled down from V, not C.
 
 - 2026-12-22: Tour: each lesson plays on the keys and is copied step by step, as replies in a chat.

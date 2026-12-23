@@ -10,37 +10,35 @@
 > Changes are not submitted upstream. Bugs you find here are most likely mine, not theirs.
 
 TapSwipe brings back the way the old **Nintype** keyboard worked, on top of FUTO Keyboard's
-offline neural swipe decoder. You build each word from taps and swipes in any mix, with one thumb
-or two, and the keyboard reads the whole word at once. With auto spacing on, you never need the
-space bar between words.
+offline neural swipe decoder. You type with taps and swipes in any mix, with one thumb or two, and
+never need the space bar. The keyboard finds the words.
 
-Everything is off by default. Without TapSwipe turned on, it is FUTO Keyboard.
+Everything is off until you turn it on. Without TapSwipe turned on, it is FUTO Keyboard.
 
 ## Why TapSwipe
 
-- **Taps and swipes in one word.** Swipe most of a word, tap the rest, use one thumb or two. The
-  keyboard reads the whole word at once.
-- **Auto spacing that knows where your words are.** Short tapped words (a, I, is, to) and parts of
-  a longer word are told apart as you type, with no waiting for a timer: "I want a" is three words,
-  "cats" is one.
-- **Hesitations do not break words.** Pause mid-word, keep going, and the word joins back together.
-- **Mistakes cost one tap.** The other reading of any split or join waits in the suggestion strip,
-  and backspace undoes a stroke, not a letter.
-- **New words are easy.** Spell one out slowly, or press the Peck mode button, and it is typed
-  exactly and learned.
-
-Details: [Auto spacing](#auto-spacing) and the rest of [Features](#features).
+- **Taps and swipes in one word.** Swipe most of a word, tap the rest, use one thumb or two.
+- **No spaces.** Type a whole sentence in one go. The keyboard compares the ways to cut your strokes
+  into words and shows the best one as you type.
+- **Later words help earlier ones.** The newest words stay open, so the next word can settle a close
+  call. Older words are final and do not move.
+- **Mistakes cost little.** Backspace takes back a stroke, not a letter. On the word history strip,
+  swipe a word up or down to change it.
+- **It learns.** Words you use often win close calls. New words are kept as you typed them.
+- **It stays on your phone.** Nothing you type is sent anywhere.
 
 ## Download and setup
 
 1. Get the APK from the [Releases page](https://github.com/SHAWNERZZ/tapswipe-keyboard/releases).
    It installs next to the official FUTO Keyboard and does not replace it.
 2. Enable it as a keyboard, as you would FUTO Keyboard.
-3. Open **Settings → TapSwipe** and turn on **TapSwipe input model**.
-4. Optional, recommended for the full Nintype feel:
-   - **Auto spacing → Space after a pause** and **Split tapped words automatically**.
-   - **Pin Peck mode to the toolbar**.
-   - **Master Mode** (letters shown as dots) once you type by shape.
+3. Open its settings. The first time, a tour opens: **Learn TapSwipe**. It shows each feature, asks if
+   you want it, and lets you practice on the real keys.
+
+You can open the tour again under **Settings → TapSwipe → Learn TapSwipe**. To set things up by hand,
+turn on **TapSwipe input model** on the same page.
+
+Spaceless typing works in English only.
 
 APKs are signed with the shared keystore committed to the upstream repository, as FUTO's own builds
 are. That keystore is public, so a signature proves only that the APK was not changed after
@@ -48,148 +46,95 @@ signing, not who built it.
 
 ## How to type
 
-- **Swipe** most words. **Tap** short words such as a, I, is and to.
-- **Mix them in one word.** Tap h, tap e, swipe l to o: "hello". Swipe cat, tap s: "cats".
-  Lifting your finger does not end the word.
-- **Use both thumbs at once** if you like. The decoder sorts out the order.
-- **End a word** with space, punctuation, or Enter. With auto spacing, just pause: a thin bar at
-  the top of the keyboard runs down, and the space goes in when it ends. Touch again before then to
-  keep adding to the word.
-- **Several words in one go:** tap I, swipe want, tap a gives "I want a".
-- **End a sentence:** after an auto space, press space once for a period.
-- **Spell out a new word** slowly, letter by letter, or press the **Peck mode** button first. The
-  word is kept exactly as typed and learned, so you can swipe it next time.
-- **Backspace** removes the last stroke, not the last letter. After a space it removes the space
-  first, then the word.
-- **Wrong split or join?** The other reading is first in the suggestion strip. Tap it.
+- **Mix taps and swipes.** Tap p, swipe a to y: "party". Lifting a thumb does not end the word.
+- **Use both thumbs at once** if you like. The keyboard sorts out the order.
+- **Leave out the spaces.** Go straight on to the next word.
+- **Finish the words** with space, punctuation or Enter. Slide up on the space bar to finish them
+  without a space.
+- **Capitals:** press Shift, then type the word. Press Shift twice for all capitals.
+- **Add an s or 's** by tapping it after the word: "cats", "John's".
+- **Names and new words:** flick down on the space bar, then tap the letters. The word stays as you
+  tapped it, and the keyboard learns it.
+- **A slip in a word?** Backspace takes back the last swipe or tap. Right after a space, it opens the
+  words again so you can fix them.
 
 ## Features
 
+All of these are under **Settings → TapSwipe**.
+
 ### Typing
 
-**Taps and swipes make one word.** Every new stroke re-decodes the whole word. Both thumbs can
-swipe at once.
+**Spaceless typing.** On by default with the input model, in English. The keyboard weighs the shape of
+your strokes, the pauses between them, and which words make sense together. Tap "any" and swipe "more",
+and the next word helps decide between "any more" and "anymore". **Words kept open** sets how many of
+the newest words can still change. The default is two.
 
-**Peck mode.** Spell a word out slowly and it skips autocorrect, is committed exactly as typed, and
-is learned. Key borders and the space bar show when it is on. With auto spacing on, a word of taps
-that is not a short word turns into a peck word 100 ms after the pause. The optional **Peck mode**
-button (a crosshair, left of voice input) does it on demand for one word.
+With spaceless typing off, you press space after each word.
 
-**Tap-only mode.** Type a few long words letter by letter and the keyboard behaves like plain FUTO
-Keyboard, with autocorrect and no auto spacing, until your next swipe.
+**Suggestion strip.** It shows other readings of the last word, the last two words joined when they
+also read as one, and your taps exactly as typed, marked with a crosshair. Pick the crosshair one to
+teach the keyboard that word.
+
+**Word history strip** (optional). A taller strip with the words you typed, and other readings above and
+below each one. Swipe a word up or down to change it, also a word further back. Tap a word to put the
+cursor there. Hold a word to make it win more or less often, block it, or see how to type it.
+
+**Peck mode.** Type the next word exactly, with no correction. Flick down on the space bar to turn it on.
+The word is learned, so you can swipe it next time.
 
 **Apostrophe key** (optional, QWERTY only). A thin key in the gap right of L. Swipe through it for
-contractions: I'm, don't, we'll. It uses space QWERTY already gives to L's tap area, so no other
-key moves. Cost: FUTO's English/QWERTY decoder refinement expects 26 keys, so a 27th turns it off,
-about half a point of top-1 accuracy by [their paper](https://arxiv.org/abs/2606.25247).
+contractions: I'm, don't, we'll. No other key moves. Cost: FUTO's English/QWERTY decoder refinement
+expects 26 keys, so a 27th turns it off, about half a point of top-1 accuracy by
+[their paper](https://arxiv.org/abs/2606.25247).
 
-### Auto spacing
+### Backspace
 
-Optional, work in progress: **Settings → TapSwipe → Auto spacing**.
+**A tap takes back the last stroke**, not the last letter, while words are open. When a swiped word ends
+in an s you did not want, it takes off just the s.
 
-Most keyboards with auto spacing just add a space after a pause. That alone is hard to live with:
-you have to wait for the timer after every short word, and one hesitation in the middle of a word
-splits it in two. TapSwipe fixes both.
+**Swipe up on backspace** (optional) deletes the last word.
 
-**It knows where the words are, without waiting.** Short words of one to three letters are usually
-tapped, and longer words hold a swipe. So when you tap and swipe in one quick burst, TapSwipe works
-out where one word ends and the next begins, from the dictionary and the swipe decoder's own
-language model:
-
-- tap I, swipe want, tap a: **"I want a"**, three words, no pauses needed
-- tap a, swipe start, tap i s: **"a start is"**
-- swipe this, tap i s a: **"this is a"**
-- swipe cat, tap s: **"cats"**, because a tapped ending that is not a word stays with its word
-- tap a, swipe nother: **"another"**, because tapping the first letter of a long word is also normal
-
-**A hesitation does not break the word.** If you pause in the middle of a word long enough for the
-space to go in, just keep going. When the next part reads as the rest of the same word, TapSwipe
-takes the space back and joins them: swipe cele, pause, swipe bration gives **"celebration"**. Two
-real words with a pause between them stay apart.
-
-**A wrong call costs one tap.** After any split or join, the other reading is first in the
-suggestion strip. Tap it to swap.
-
-The rest is what you would expect from auto spacing: a thin bar along the top of the keyboard
-shows when the space will go in, and one press of space after an auto space ends the sentence with
-a period.
-
-Settings: the pause before the space (250 ms by default), and the word split on its own. A
-backspace holds the timer until you type again. A space you press out of habit right after an auto
-space turns into a period instead of a second space.
-
-### Editing
-
-**Backspace undoes the last stroke, not the last letter.** Re-swipe a bad gesture without losing
-the taps before it, even just after the word is committed. Optional whole-word delete covers older
-words and never removes a run of digits or symbols.
-
-**Backspace slide changes gear mid-gesture.** Slide across backspace to delete as you drag. Reverse
-past a full step and the rest of the slide switches between words and characters.
+**A slide across backspace** deletes as you drag. Reverse past a full step and the rest of the slide
+switches between words and characters.
 
 ### Gestures and layout
 
 **Nintype gestures** (optional). Swipe straight down from V onto the space bar for a comma. The
 comma key comes off the bottom row and the space bar gets its width.
 
-**Enter key swipes** (optional). Eight assignable directions off Enter: punctuation by default (up
-?, down !, left (, right )), and editor actions such as paste, clipboard history, undo, cut, select
-all and arrows. Optionally drops the period key and gives its width to Enter.
+**Enter key swipes** (optional). Eight directions off Enter, and you choose what each one does:
+punctuation, or actions such as paste, clipboard history, undo, cut, select all and arrows. Optionally
+drops the period key and gives its width to Enter.
 
 ### Appearance
 
-**Master Mode.** Letter keys show as dots, since typing by shape makes the letters noise. Peck mode
-brings them back while you spell something out. There is a toolbar toggle.
+**Master Mode.** Letter keys show as dots. Peck mode brings the letters back while you spell a word out.
 
-**Show the word's gestures.** Every tap and swipe of the word being typed is drawn on the keys.
+**Show the word's gestures.** Every tap and swipe of the word you are typing stays drawn on the keys.
 
-**Typing speed** (optional). Words per minute on the space bar.
+**Show typing speed** (optional). Words per minute on the space bar.
 
 ### Learning
 
-**Adaptive key geometry** (opt-in). Learns where your fingers actually land and tells the decoder.
-It works with or without the TapSwipe input model. **Learned key geometry** shows the model over
-your layout and replays the last word it learned from.
+**Adaptive key geometry** (optional). Learns where your fingers land and tells the decoder. It works with
+or without the TapSwipe input model. **Learned key geometry** shows what it learned.
 
-**Typing test.** Word lists and three short real-text passages, scored with punctuation. Every
-touch is recorded on the phone, so a problem can be replayed and fixed.
+**Learned from your typing.** The words and word pairs you type most.
 
-## What's new in 0.9.0
+**Typing test** and **Stream test.** They record your touches in the test field only, on the phone, so a
+problem can be replayed and fixed.
 
-- **Word boundaries without waiting.** Short tapped words and pieces of a longer word are told
-  apart in one burst: "I want a", "a start is", "this is a", "cats", "another".
-- **Hesitations repaired.** A word split by a pause joins back as you keep typing ("celebration").
-- **The other reading** of any split or join, first in the suggestion strip.
-- Auto spacing itself: space after a pause, a countdown bar at the top of the keyboard, short
-  tapped words get their space, a period from one space press.
-- Peck mode toolbar button; peck mode by pause; tap-only mode turns auto spacing off.
-- Backspace after a space removes the space first.
-- Rebased on FUTO Keyboard 0.1.30 and later upstream changes.
+## What's new
 
-### Fixed since 0.8.0
-
-Bugs that were already in 0.8.0:
-
-- **Words breaking mid-word.** A word you were still building could suddenly end and the next tap
-  start a new word. The keyboard misread its own edit as you moving the cursor.
-- **Taps ignored when typing fast.** A tap's re-read was skipped when the decoder was busy, so the
-  raw letters went in ("technoy", "understandd").
-- **Two-thumb order.** Overlapping thumbs could read in the wrong order: "form" became "from", and
-  a second thumb's tap was mixed into the other thumb's swipe ("then" became "the").
-- **Contractions.** A swipe through the apostrophe for I'm read as "in". Contractions also broke
-  the context for the next word ("He'll" was read as "He" and "ll").
-- **The word being typed was used as its own context** by the language model, which skewed what it
-  read.
-- **A quick tap right after a swipe** could replace the whole word with the tapped letter.
-- **Undo** of the last stroke could bring the same word back.
-- **A mid-word acronym reading** made the rest of the word upper case ("NATIONAL").
-- **A space pressed right after a swipe** could lose the word.
-- **A crash** during long swipes.
-
+See the [release notes for 0.10.0](docs/releases/tapswipe-v0.10.0.md).
 
 ## Known limits
 
-- Auto spacing is new. A long pause inside a word can still split it.
+- Spaceless typing is English only.
+- Look-alikes such as "quiet" and "quite" can come out wrong.
+- Some informal words ("nope", "hmm") cannot be swiped until you type them once in Peck mode.
+- Words tapped letter by letter are recognized up to 6 letters. For longer ones, pick the crosshair
+  choice.
 - FUTO's newer swipe language model is not used yet: the prebuilt swipe library has no tuning for
   it, so this build keeps the previous one.
 - Turn off **Block potentially offensive words** (FUTO's setting) if a mild word you swipe never

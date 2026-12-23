@@ -1226,3 +1226,14 @@ space bar, backspace, the comma pull, the enter key swipes and a roll on the str
 - The examples are everyday replies ("Party", "Nice", "On Friday"). Rejected: the words of our tests
   ("chorizo", "zorbo").
 - The strip shows the lesson's words and takes the roll itself, so no learned word can change the example.
+
+## 2026-12-22. The space bar keeps tapped letters that read as no word
+
+"plan", space, "b", space gave "plan": the search drops a tap that fits no word, as a stray touch. Now
+the space bar writes taps at the end of the open words as typed. A backspace right after it opens the
+words again with the letters still there. In the recordings, 11 of 197 stretches end in a dropped tap,
+and 2 of those end with a space.
+
+- Rejected: keeping them at every end of the words (punctuation, a cursor move). Most dropped taps in
+  the recordings end that way, and some are stray touches.
+- Rejected: learning them, as a Peck pick does. A stray touch must not become a word.

@@ -32,6 +32,7 @@ All of it runs on your phone.
 - Shift capitalizes the next word. Double-tap Shift for all capitals.
 - Slide down from V to the space bar for a comma.
 - Slide up on the space bar to finish the words without a space.
+- Press space after letters that read as no word ("plan b") and they stay as you tapped them.
 
 **Suggestion strip**
 - Other readings of the last word.
