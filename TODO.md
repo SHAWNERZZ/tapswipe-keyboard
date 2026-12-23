@@ -5,9 +5,7 @@ drop a task. Date each Done entry.
 
 ## Now
 
-1. **v0.10.0 is ready to publish** (2026-12-22). The user approved the tour. The README, the release notes
-   and the space bar change are done. Left: the user's OK, then push `dev` and `tapswipe`, tag
-   `tapswipe-v0.10.0`, build, and create the GitHub release with the APK.
+1. **After v0.10.0** (released 2026-12-22):
    - Open: check the size of one vote (1 point of score) against the recordings; does the settings
      export hold the votes (`tapswipe_word_votes`)?
    - Later: the strip follows the cursor when it slides on the space bar.
@@ -104,6 +102,7 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-22: Released v0.10.0.
 - 2026-12-22: README rewritten for v0.10.0.
 - 2026-12-22: The space bar keeps tapped letters that read as no word ("b", then space).
 - 2026-12-22: Tour: the comma is pulled down from V, not C.
