@@ -63,6 +63,9 @@ class TapSwipeTourTest {
         assertEquals("Lunch?", replies[Lesson.ENTER])
     }
 
+    /** The keyboard takes the comma pull only near V (NintypeGestures). */
+    @Test fun theCommaIsPulledFromV() = assertEquals('v', Lesson.COMMA.steps()[1].strokes.single().keys[0])
+
     @Test fun eachStepGoesOnFromTheOneBefore() = Lesson.entries.forEach { l ->
         for (spaces in listOf(false, true)) l.steps(0 to "?", spaces).zipWithNext { a, b -> assertEquals(a.after, b.before) }
     }

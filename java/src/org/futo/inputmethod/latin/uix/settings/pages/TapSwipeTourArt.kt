@@ -221,10 +221,10 @@ private class Art(val d: DrawScope, val measurer: TextMeasurer, val t: Float, va
         }
     }
 
-    /** A pull from c to the space bar types a comma. */
+    /** A pull from v to the space bar types a comma. */
     private fun comma() {
         keys()
-        val from = center('c'); val to = Offset(from.x, center(' ').y)
+        val from = center('v'); val to = Offset(from.x, center(' ').y)
         val p = part(t, 0.25f, 0.45f)
         if (t in 0.15f..0.65f) {
             with(d) { drawLine(Left.copy(alpha = 0.8f), from, mix(from, to, p), 5.dp.toPx(), StrokeCap.Round) }

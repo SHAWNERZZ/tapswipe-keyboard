@@ -454,7 +454,7 @@ private fun keyLayout(origin: Offset): KeyLayout? {
     key(Constants.CODE_DELETE, TapSwipeScript.DELETE)?.let { all[TapSwipeScript.DELETE_UP] = it.copy(y = it.y - h) }
     key(Constants.CODE_SPACE, TapSwipeScript.SPACE)?.let { space ->
         all[TapSwipeScript.SPACE_DOWN] = space.copy(y = space.y + h)
-        all['c']?.let { c -> all[TapSwipeScript.COMMA_END] = c.copy(y = space.y, slack = w / 2) }
+        all['v']?.let { v -> all[TapSwipeScript.COMMA_END] = v.copy(y = space.y, slack = w / 2) }
     }
     key(Constants.CODE_ENTER, TapSwipeScript.ENTER)?.let { enter ->
         EnterFlicks.SLOT_ORDER.forEachIndexed { i, d ->

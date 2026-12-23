@@ -9,7 +9,7 @@ object TapSwipeScript {
     const val SPACE = ' '
     const val DELETE = '⌫'
     const val ENTER = '↵'
-    /** Not keys but places: where a flick down off the space bar, a flick up off backspace and a pull from C end. */
+    /** Not keys but places: where a flick down off the space bar, a flick up off backspace and a pull from V end. */
     const val SPACE_DOWN = '▽'
     const val DELETE_UP = '△'
     const val COMMA_END = '▾'
@@ -57,7 +57,7 @@ object TapSwipeScript {
         fun backspace(after: String) = press(false, "$DELETE", after)
         fun deleteWord(after: String) = press(false, "$DELETE$DELETE_UP", after)
         fun peckMode() = press(false, "$SPACE$SPACE_DOWN", text)
-        fun comma() = press(true, "c$COMMA_END", "$text,")
+        fun comma() = press(true, "v$COMMA_END", "$text,")
         fun enterFlick(slot: Int, sign: String) = press(false, "$ENTER${enterOut(slot)}", text + sign)
         fun roll(ring: List<String>) {
             val before = text

@@ -29,7 +29,7 @@ Each case is a list of steps:
     b=tag     tap a button of the menu (less, more, reset, undo, how, never, done, x, cancel, replay); B=tag holds it 2.5 s;
               b=close taps beside the menu
     p=ok      type the word as "Show me how" shows it; p=lift lifts too early in its first swipe
-    ,         the comma gesture: a slide from c to the space bar
+    ,         the comma gesture: a slide from v to the space bar
 
 The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
 
@@ -325,7 +325,7 @@ def main():
                 time.sleep(1.5)
                 continue
             if w == ",":
-                c, sp = L.key_for("c"), L.key_for(" ")
+                c, sp = L.key_for("v"), L.key_for(" ")
                 play([finger.Stroke("swipe", "", [(i * 15, c.cx + (sp.cx - c.cx) * i / 10, c.cy + (sp.cy - c.cy) * i / 10)
                                                   for i in range(11)])], 1.5)
                 continue

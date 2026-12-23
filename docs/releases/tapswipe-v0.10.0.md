@@ -30,7 +30,7 @@ All of it runs on your phone.
 - On by default with the input model. **Words kept open** sets how many words can still change.
 - Tap s or 's after a word to add it: "cats", "John's".
 - Shift capitalizes the next word. Double-tap Shift for all capitals.
-- Slide from c, v, b or n to the space bar for a comma.
+- Slide down from V to the space bar for a comma.
 - Slide up on the space bar to finish the words without a space.
 
 **Suggestion strip**
