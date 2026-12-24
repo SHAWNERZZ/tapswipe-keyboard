@@ -41,6 +41,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.utils.readAllBytesCompat
 import org.futo.inputmethod.latin.uix.PreferenceUtils.getDefaultSharedPreferences
 import org.futo.inputmethod.latin.tapswipe.TapSwipeTouchModel
+import org.futo.inputmethod.latin.tapswipe.TapSwipeWordVotes
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardFileName
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryManager.Companion.onClipboardImportedFlow
 import org.futo.inputmethod.latin.uix.actions.clipboard.clipboardDir
@@ -196,6 +197,9 @@ object SettingsExporter {
      */
     private const val tapSwipeTouchModelFileName = "tapswipe-touch-model.json"
 
+    /** The presses of More and Less in the word menu (TapSwipeWordVotes). */
+    private const val tapSwipeWordVotesFileName = "tapswipe-word-votes.json"
+
     suspend fun exportSettings(
         context: Context,
         outputStream: OutputStream,
@@ -242,6 +246,13 @@ object SettingsExporter {
         if (touchModelFile.exists()) {
             zipOut.putNextEntry(ZipEntry(tapSwipeTouchModelFileName))
             touchModelFile.inputStream().use { it.copyTo(zipOut) }
+            zipOut.closeEntry()
+        }
+
+        // Collect the word menu's votes
+        context.getSharedPreferences(TapSwipeWordVotes.FILE, Context.MODE_PRIVATE).let { votes ->
+            zipOut.putNextEntry(ZipEntry(tapSwipeWordVotesFileName))
+            writeSharedPrefs(votes, zipOut)
             zipOut.closeEntry()
         }
 
@@ -396,6 +407,13 @@ object SettingsExporter {
                     // be told to re-read - otherwise the imported file sits on disk behind a stale
                     // in-memory copy, and the next save would overwrite it.
                     TapSwipeTouchModel.reloadFromDisk(context)
+                }
+
+                entry.name == tapSwipeWordVotesFileName -> {
+                    val editor = context.getSharedPreferences(TapSwipeWordVotes.FILE, Context.MODE_PRIVATE).edit()
+                    readSharedPrefs(editor, zipIn)
+                    // Read once and cached, like the touch model above.
+                    TapSwipeWordVotes.reload(context)
                 }
 
                 entry.name == clipboardFileName -> {

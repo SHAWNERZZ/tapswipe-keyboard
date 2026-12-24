@@ -518,6 +518,15 @@ object TapSwipeSpaceless {
                     TapSwipePeckRequest.toggle()
                     return true
                 }
+                // A slide sideways finishes the open words; the keyboard gets the touch from where it
+                // began and moves the cursor, as it does with no open words.
+                val dx = Math.abs(e.x - downX)
+                if (e.actionMasked == MotionEvent.ACTION_MOVE && e.pointerCount == 1 &&
+                    dx > holdSlop && dx > Math.abs(e.y - downY)) {
+                    commitStretch(phantomSpace = false, spaceBar = true)
+                    handOff(view, held = false)
+                    return false
+                }
                 if (e.actionMasked == MotionEvent.ACTION_UP) {
                     mode = Mode.NONE
                     val up = spaceStartY - e.y > spaceKeyHeight * 0.4f
@@ -550,7 +559,8 @@ object TapSwipeSpaceless {
     private var holdCode = 0
 
     private fun armHold(view: MainKeyboardView, key: Key?) {
-        holdSlop = (key?.width?.toFloat() ?: 100f) * 0.35f
+        // The space bar is wide: a slide along it must not count as holding still.
+        holdSlop = (key?.let { minOf(it.width, it.height) }?.toFloat() ?: 100f) * 0.35f
         holdCode = key?.code ?: 0
         // The keyboard's own long-press time for this key: half for keys marked fast.
         var timeout = org.futo.inputmethod.latin.settings.Settings.getInstance().current.mKeyLongpressTimeout.toLong()
@@ -568,15 +578,20 @@ object TapSwipeSpaceless {
             if (stretchOpen) commitStretch(phantomSpace = wasStream)
             reopenable = true
             open.clear(); finished.clear()
-            mode = Mode.PASS
-            val now = SystemClock.uptimeMillis()
-            val props = arrayOf(MotionEvent.PointerProperties().apply { id = downPointer; toolType = MotionEvent.TOOL_TYPE_FINGER })
-            val coords = arrayOf(MotionEvent.PointerCoords().apply { x = downX; y = downY; pressure = 1f; size = 1f })
-            val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
-            try { view.handOffHeldTouch(down, holdCode) } finally { down.recycle() }
+            handOff(view, held = true)
         }
         holdTask = task
         main.postDelayed(task, timeout)
+    }
+
+    /** Gives the rest of this touch to the keyboard, as a fresh press where the finger went down. */
+    private fun handOff(view: MainKeyboardView, held: Boolean) {
+        mode = Mode.PASS
+        val now = SystemClock.uptimeMillis()
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = downPointer; toolType = MotionEvent.TOOL_TYPE_FINGER })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { x = downX; y = downY; pressure = 1f; size = 1f })
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        try { view.handOffTouch(down, holdCode, held) } finally { down.recycle() }
     }
 
     /** The cursor is inside an open double quote: an odd number of them before it on the line. */

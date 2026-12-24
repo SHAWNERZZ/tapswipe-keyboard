@@ -32,12 +32,13 @@ Each case is a list of steps:
     ,         the comma gesture: a slide from v to the space bar
     s=-300    slide on the space bar, 300 pixels to the left; s=-300/200 takes 200 ms, not 800;
               S=-300 holds still for 0.7 s first
+    _^        slide up on the space bar; _v flick down on it (Peck mode)
 
 The strip cases run with --strip, with the setting tapswipe_word_strip on; the others need it off.
 
 A case may end with checks beyond the text: "log" (lines the keyboard must log), "nolog", "forgets"
 (words whose use a delete gave back, in order), "maxchoice" (longest word in the last choices), and
-"nolearn" (run in an incognito field).
+"nolearn" (run in an incognito field), and "moved" (the cursor is, or is not, back inside the text).
 
 Exit status 1 if any case fails.
 """
@@ -164,6 +165,14 @@ STRIP_CASES = [
     ("tap then back", "this is test t=is t=test now", "This is test now"),
     ("tap then delete", "this is test t=is <", "This i test"),
     ("tap then roll", "this is a test t=is u=test u=* u=* not", "This is not a test"),
+    # A slide on the space bar moves the cursor, also with words open; a tap that wobbles is a space.
+    ("slide open", "we will meet at the park today s=-300", "We will meet at the park today", {"moved": True}),
+    ("slide quick", "we will meet at the park today s=-300/200", "We will meet at the park today", {"moved": True}),
+    ("slide back again", "we will meet s=-300 s=400 today", "We will meet today"),
+    ("slide wobble", "we will meet s=-30/90 today", "We will meet today", {"moved": False}),
+    ("slide after letter", "plan _ +x s=-250", "Plan x", {"moved": True}),
+    ("slide up", "we will meet _^ today", "We will meet today"),
+    ("slide down pecks", "we will meet _v +x@300 +q@300", "We will meet xq"),
     # The strip keeps the words when the cursor slides back over them.
     ("slide finished", "we will meet at the park today _ s=-300", None, {"laststrip": "park"}),
     ("slide far", "we will meet at the park today and then we can get some food with all of them _ s=-440 s=-440 s=-440 s=-440", None, {"laststrip": "food"}),
@@ -319,7 +328,7 @@ def main():
                 except RuntimeError:
                     rolled = rolled.split()[-1]
                 continue
-            if w in ("<", "<h", "_", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=", "s=", "S=")):
+            if w in ("<", "<h", "_", "_^", "_v", ",", "!left", "!right", "^^", "^") or w.startswith(("*", "!=", "s=", "S=")):
                 play(strokes, 2.5)
                 strokes, t = [], 0.0
             if w == "<":
@@ -348,6 +357,10 @@ def main():
                 x0 = k.cx - dx / 2
                 still = [(i * 50, x0, k.cy) for i in range(t0 // 50)]
                 play([finger.Stroke("swipe", "", still + [(t0 + i * ms / 40, x0 + dx * i / 40, k.cy) for i in range(41)])], 1.5)
+                continue
+            if w in ("_^", "_v"):
+                k, dy = L.key_for(" "), -110 if w == "_^" else 90
+                play([finger.Stroke("swipe", "", [(i * 12, k.cx, k.cy + dy * i / 10) for i in range(11)])], 1.5)
                 continue
             if w == "_":
                 play([finger.space_tap(rng, L, p, 0)], 1.5)
@@ -397,6 +410,10 @@ def main():
                 problems.append(f"menu {last[-60:]!r}")
         if "endsnot" in checks and got.lower().endswith(checks["endsnot"]):
             problems.append(f"still ends in {checks['endsnot']}")
+        if "moved" in checks:
+            at = int([x for x in slog.splitlines() if ": field at " in x][-1].split(": field at ")[1].split(":")[0])
+            if (at < len(got)) != checks["moved"]:
+                problems.append(f"cursor at {at}")
         if "laststrip" in checks:
             last = [x for x in slog.splitlines() if ": strip " in x][-1].lower()
             if (checks["laststrip"] in last) == checks.get("nolaststrip", False):

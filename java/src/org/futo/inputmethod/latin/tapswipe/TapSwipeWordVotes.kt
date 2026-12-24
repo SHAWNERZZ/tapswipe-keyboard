@@ -17,7 +17,8 @@ object TapSwipeWordVotes {
     private const val BASE = 50
     private const val USE = 30
 
-    private const val FILE = "tapswipe_word_votes"
+    /** Also part of the settings export (SettingsExporter). */
+    const val FILE = "tapswipe_word_votes"
     @Volatile private var steps: Map<String, Int> = emptyMap()
     private var loaded = false
 
@@ -29,6 +30,12 @@ object TapSwipeWordVotes {
                 .mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
             loaded = true
         } catch (e: IllegalStateException) { /* Not unlocked yet. */ }
+    }
+
+    /** The settings import has replaced the saved votes. */
+    fun reload(context: Context) {
+        loaded = false
+        load(context)
     }
 
     fun steps(word: String): Int = (lab ?: steps)[word.lowercase()] ?: 0
