@@ -1252,3 +1252,21 @@ every wrong word that appeared. Of 1045 words, 959 are right without votes.
 - Three presses win most of what votes can win. Past that, other words break. The rest of the misreads
   are not a matter of points: the decoder does not offer the word, or the spaces are wrong.
 - Rejected: 2 or 3 points a press. The second press would already reach the range where words break.
+
+## 2026-12-23. The space bar drops stray letters again
+
+Undoes "The space bar keeps tapped letters that read as no word" (2026-12-22, in v0.10.0). The user often
+gets stray letters while typing, and they showed up in the text. The count in the recordings (2 of 197
+stretches) made them look rare: a typing test is more careful than daily typing.
+
+- Kept: the crosshair choice on the strip types such letters exactly, when they are meant.
+- Rejected: a setting for it. The crosshair choice and Peck mode already cover the need.
+
+## 2026-12-23. A slide on the space bar hands the touch to the keyboard
+
+With words open, spaceless typing took every touch of the space bar: a slow slide counted as a hold (the
+language menu), a quick one as a tap. Now a sideways slide finishes the words, and the keyboard gets the
+touch from where it began, so its own cursor slide and its settings apply.
+
+- Rejected: moving the cursor in `TapSwipeSpaceless`. It would copy the keyboard's slide and miss its
+  settings (off, languages, cursor).

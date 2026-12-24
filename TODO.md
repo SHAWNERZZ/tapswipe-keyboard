@@ -5,11 +5,7 @@ drop a task. Date each Done entry.
 
 ## Now
 
-1. **After v0.10.0** (released 2026-12-22):
-   - Bug: with words open, a slide on the space bar does not move the cursor. A slow one opens the language
-     menu, a quick one types a space. `TapSwipeSpaceless` takes the whole touch (Mode.SPACE), and its hold
-     test allows a third of the wide key. With finished words the slide works, and the strip follows it.
-   - Bug: the settings export leaves out `tapswipe_word_votes` (More and Less in the word menu).
+1. **After v0.10.1** (released 2026-12-23): nothing open.
 
 - **Spaceless typing (2026-12-07).** Live typing tests (5 lists) analyzed;
   first-try benchmark `tools/typing-sim/lab_all.sh` (574 words): 523 ->
@@ -103,6 +99,9 @@ Smaller and housekeeping:
 
 ## Done
 
+- 2026-12-23: Released v0.10.1.
+- 2026-12-23: Removed: the space bar keeping stray letters (v0.10.0).
+- 2026-12-23: Fixed: the cursor slide with words open; More and Less in the settings export.
 - 2026-12-23: Measured one press of More or Less on the recordings: 1 point stays.
 - 2026-12-22: Released v0.10.0.
 - 2026-12-22: README rewritten for v0.10.0.

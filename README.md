@@ -126,7 +126,8 @@ problem can be replayed and fixed.
 
 ## What's new
 
-See the [release notes for 0.10.0](docs/releases/tapswipe-v0.10.0.md).
+See the release notes for [0.10.1](docs/releases/tapswipe-v0.10.1.md) and
+[0.10.0](docs/releases/tapswipe-v0.10.0.md).
 
 ## Known limits
 

@@ -104,13 +104,8 @@ CASES = [
      {"maxchoice": 20}),
     ("peck long after mixed", "we should get some +c@300 +h@150 +o@150 +r@150 +i@150 +z@150 +o@150 !left",
      "We should get some chorizo"),
-    # The space bar keeps taps that read as no word, and does not teach them.
-    ("space keeps letter", "+x _ and", "X and", {"nolog": ["learn [X"]}),
-    ("space keeps letters", "+h +m@200 _ and", "Hm and"),
-    ("space keeps last letter", "plan _ +x _ and", "Plan x and"),
-    ("space keeps letter after word", "we like +x@900 _ and", "We like x and"),
-    ("space letter reopen", "plan _ +x _ < _ and", "Plan x and"),
-    ("space letter back", "+x _ < <", ""),
+    # Tapped letters that read as no word are stray touches: the space bar drops them.
+    ("space drops after word", "we like +x@900 _ and", "We like and"),
 ]
 
 # The word history strip (TapSwipeWordStrip). Three steps the same way come back to the start.
@@ -170,7 +165,7 @@ STRIP_CASES = [
     ("slide quick", "we will meet at the park today s=-300/200", "We will meet at the park today", {"moved": True}),
     ("slide back again", "we will meet s=-300 s=400 today", "We will meet today"),
     ("slide wobble", "we will meet s=-30/90 today", "We will meet today", {"moved": False}),
-    ("slide after letter", "plan _ +x s=-250", "Plan x", {"moved": True}),
+    ("slide after letter", "plan _ +x s=-250", "Plan", {"moved": True}),
     ("slide up", "we will meet _^ today", "We will meet today"),
     ("slide down pecks", "we will meet _v +x@300 +q@300", "We will meet xq"),
     # The strip keeps the words when the cursor slides back over them.
